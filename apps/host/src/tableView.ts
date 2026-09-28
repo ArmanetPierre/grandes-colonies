@@ -183,6 +183,12 @@ export function tableViewStyles(): string {
     font-family:'Marcellus',Georgia,serif; font-size:56px; color:#F7F1E1;
     letter-spacing:.06em;
   }
+  /*
+   * Le \`display:flex\` ci-dessus l'emporte sur l'attribut \`hidden\`, qui n'est
+   * qu'un \`display:none\` de la feuille du navigateur : sans cette règle, le
+   * voile couvrait toute la partie, pause ou non.
+   */
+  .table-veil[hidden] { display:none; }
 
   .player-bot {
     font-family:'Inter',sans-serif; font-size:11px; cursor:pointer; margin-top:4px;
