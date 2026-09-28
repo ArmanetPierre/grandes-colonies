@@ -266,12 +266,20 @@ The two boards therefore stay available. The archipelago is the default — it i
 
 ## Limits of these measurements
 
+> **Status as of 2026-09-28.** These limits describe the bots and engine of the fifth round. Most have since been lifted; each item says what became of it. The figures of the rounds above were measured *before* these changes and have not been re-run.
+
 - The bots are deliberately simple: they build in order of point value and plan nothing. A human would expand better and would probably reach a few more points.
+  → *Largely lifted:* the eighth round replaces them with a pilot with four levels and six characters (`packages/sim/src/pilote/`). It still looks only a few moves ahead — see "What these measurements still do not say".
 - Trade between players is now simulated, but with a very crude bot policy: two surplus cards for one missing card, without haggling. A human player would negotiate far better.
+  → *Improved:* the pilot judges offers on a continuous value, and 19 % of offers now complete, against 3 % before (eighth round). There is still no haggling.
 - The barbarians are not in the engine: the defender tokens stay inert in the scale. Major exploration, meanwhile, is now awarded — one point to the first player to place a settlement on a secondary island.
+  → *Done:* the threat track, invasion and defender rewards (§16) are in `packages/engine/src/barbarians.ts` and advance at every cycle end. The simulator counts attacks and repelled attacks, but no round has measured them yet.
 - The face-down hexes of §13 — rare resources, neutral villages, events, dangerous zones — are not implemented: eight kinds of tiles remaining to be designed.
+  → *Still open.* The `unexplored` terrain exists, and nothing can be built on it. But no board generates it, no rule reveals it, and none of the eight tile kinds exists.
 - Semi-simultaneous building exists in the engine but the bots do not use it: they never announce out of turn. It is today the biggest mechanic absent from the measurements.
+  → *Done:* levels 3 and 4 announce out of turn. It was measured in the eighth round (46 placed, 46 completed), and it brings builds forward without adding to them.
 - The bots do not choose their secret objective: they keep the one the engine assigns them by default, without checking whether it fits their position.
+  → *Done:* from level 2 up, the pilot chooses the objective to fit its character. In the eighth round, 24 of 24 players chose.
 
 These measurements therefore say where the **floor** is, not the real ceiling of the finished game.
 
