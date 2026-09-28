@@ -72,9 +72,32 @@ body {
   padding: 12px 18px; background: var(--gc-surface);
   border-bottom: 1px solid var(--gc-line);
 }
+/*
+ * Le minutier ne pousse pas la phrase qui le suit.
+ *
+ * `tabular-nums` était déjà là et ne servait à rien : Marcellus n'a pas de
+ * chiffres à chasse fixe, et la propriété reste sans effet quand la fonte ne
+ * fournit pas la fonction. Mesuré à 38 px, le « 1 » occupe 11,2 px et le
+ * « 0 » 30,6 — deux fois et demie plus. La chaîne `MM:SS` passait donc de
+ * 53,8 px à « 11:11 » à 131,5 px à « 00:00 », et le bloc « Cycle 24 · Tour »
+ * sautait de soixante-dix-huit pixels au fil de la seconde.
+ *
+ * On réserve donc la largeur du pire cas plutôt que de changer de fonte : le
+ * minutier est le seul endroit où les chiffres du titrage se lisent en entier
+ * plutôt qu'isolés, et c'est ce qui justifiait Marcellus ici (voir la note de
+ * `.gc-rail-pv`). Aligné à gauche, son bord de gauche reste collé au sien et
+ * le jeu se fait dans la réserve, contre la phrase — invisible.
+ *
+ * La réserve est en `em` : elle suit les quatre tailles du minutier. Elle
+ * vaut 3,6 em pour un pire cas mesuré à 3,46 — « 00:00 », le zéro étant de
+ * loin le chiffre le plus large de cette fonte. La marge n'est pas de la
+ * coquetterie : sans elle, un repli sur Georgia ou une future version de
+ * Marcellus remettrait la phrase à sauter, et rien ne le signalerait.
+ */
 .gc-timer {
   font-family: var(--gc-font-display); font-size: 38px; line-height: 1;
   color: var(--gc-accent); font-variant-numeric: tabular-nums;
+  flex: none; min-width: 3.6em; text-align: left;
 }
 .gc-order-text { flex: 1; }
 .gc-phase {
