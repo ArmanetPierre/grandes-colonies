@@ -6,6 +6,7 @@
   "main": "./src/main.ts",
   "dependencies": {
     "@grandes-colonies/engine": "*",
+    "@grandes-colonies/protocol": "*",
     "@grandes-colonies/server": "*",
     "qrcode": "^1.5.4",
     "ws": "^8.18.0",

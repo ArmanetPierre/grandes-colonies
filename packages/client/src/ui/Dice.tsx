@@ -32,9 +32,9 @@ function Face({ value }: { value: number }) {
   return (
     <svg className="gc-die" viewBox="0 0 12 12" role="img" aria-label={`dé ${value}`}>
       <rect x=".5" y=".5" width="11" height="11" rx="2.2"
-            fill="var(--gc-raised)" stroke="var(--gc-ink)" strokeWidth=".7" />
+            fill="var(--gc-engobe)" stroke="#1A110D" strokeWidth=".7" />
       {(PIPS[value] ?? []).map(([cx, cy], i) => (
-        <circle key={i} cx={cx} cy={cy} r="1.15" fill="var(--gc-accent)" />
+        <circle key={i} cx={cx} cy={cy} r="1.15" fill="#A83E16" />
       ))}
     </svg>
   );
@@ -89,7 +89,7 @@ export function Dice({ a, b, total }: DiceProps) {
     <div className={`gc-dice${rolling ? ' is-rolling' : ''}`} title="Dernier lancer">
       <Face value={faces[0]} />
       <Face value={faces[1]} />
-      <span className="gc-dice-total">{rolling ? '—' : total}</span>
+      <span className={`gc-dice-total${!rolling && total === 7 ? ' is-sept' : ''}`}>{rolling ? '' : total}</span>
     </div>
   );
 }

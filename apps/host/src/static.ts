@@ -44,7 +44,19 @@ export function serveStatic(racine: string) {
   return (req: IncomingMessage, res: ServerResponse): boolean => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return false;
 
-    const chemin = normalize(decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/'));
+    // `decodeURIComponent` lève une exception sur un `%` mal formé. Rien ne la
+    // rattrape plus haut : sans ce garde, une seule requête de robot arrête le
+    // serveur et coupe tous les joueurs.
+    let demande: string;
+    try {
+      demande = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
+    } catch {
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('adresse mal formée');
+      return true;
+    }
+
+    const chemin = normalize(demande);
     let fichier = join(base, chemin);
 
     // Quoi que demande l'URL, on ne sort pas du dossier compilé.

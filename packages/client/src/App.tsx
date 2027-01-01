@@ -1,15 +1,15 @@
 /**
  * Écran de jeu.
  *
- * Reprend la structure « bandeau d'ordre » des wireframes : l'état du joueur
- * occupe toute la largeur en haut, parce que la question qui revient sans
- * cesse à douze joueurs est « qu'est-ce que je peux faire, là, maintenant ? ».
- * Le reste de l'écran ne sert qu'à y répondre.
+ * Le plateau occupe tout l'écran, et l'interface flotte dessus. En haut, la
+ * plaque d'ordre : la question qui revient sans cesse à douze joueurs est
+ * « qu'est-ce que je peux faire, là, maintenant, et combien de temps me
+ * reste-t-il ? ». Le reste de l'écran ne sert qu'à y répondre.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { BoardGraph, COSTS, type ResourceCounts, type Terrain, parseHexKey, yieldOf } from '@grandes-colonies/engine';
+import { BoardGraph, COSTS, type ResourceCounts, type Terrain, canAfford, parseHexKey, total, yieldOf } from '@grandes-colonies/engine';
 import type { Pair, PrivatePlayerView, PublicGameView } from '@grandes-colonies/protocol';
 
 import {
@@ -21,25 +21,36 @@ import {
   newActionId,
 } from './net/connection.js';
 import { serverUrl } from './net/serverUrl.js';
-import { Board, type PoigneePlateau, colorOf, dureeDuJet } from './ui/Board.jsx';
+import { FriseDeTour, NouvelleDeTable, momentDe, nouvelleDe, useNouvelles } from './ui/Annonce.jsx';
+import { Blason } from './ui/Blason.jsx';
+import { Board, type PoigneePlateau, dureeDuJet } from './ui/Board.jsx';
 import { useCompact } from './ui/compact.js';
+import { BUILD_LABELS, type BuildKind, HINTS, Tuile } from './ui/Construire.jsx';
 import { Gains, type Vol, composerVols } from './ui/Gains.jsx';
 import { type CardRequest, DevCards } from './ui/DevCards.jsx';
 import { Discard } from './ui/Discard.jsx';
 import { GameOver } from './ui/GameOver.jsx';
 import { DUREE_BANDEAU, Dice } from './ui/Dice.jsx';
-import { CostLine, type CostKind, Hint } from './ui/Hint.jsx';
+import { Hint } from './ui/Hint.jsx';
 import { type Entry, Journal, describe } from './ui/Journal.jsx';
 import { Market } from './ui/Market.jsx';
-import { RESOURCE_LABELS, ResourceIcon } from './ui/ResourceIcon.jsx';
+import { MainCartes } from './ui/MainCartes.jsx';
+import { useMesures } from './ui/mesures.js';
+import { Minuteur } from './ui/Minuteur.jsx';
+import { nomCourt } from './ui/noms.js';
 import { Lobby } from './ui/Lobby.jsx';
 import { ObjectiveChoice } from './ui/ObjectiveChoice.jsx';
+import { Picto } from './ui/Pictos.jsx';
+import { Points, Table } from './ui/Table.jsx';
 import { Trade } from './ui/Trade.jsx';
+import { NameEntry } from './ui/Accueil.jsx';
+import { Victime } from './ui/Victime.jsx';
 
 /** La phrase d'ordre : ce que le joueur doit faire, en une ligne. */
 function orderSentence(pub: PublicGameView | undefined, priv: PrivatePlayerView | undefined): string {
   if (!pub || !priv) return 'Connexion…';
   if (pub.winner) return pub.winner === priv.id ? 'Tu as gagné.' : 'Partie terminée.';
+  if (pub.paused) return 'Partie en pause.';
 
   const caps = new Set(priv.capabilities);
   if (caps.has('CAN_DISCARD')) return 'Défausse tes cartes.';
@@ -54,88 +65,15 @@ function orderSentence(pub: PublicGameView | undefined, priv: PrivatePlayerView 
   if (caps.has('CAN_DECLARE_BUILD')) return 'Tu peux annoncer une construction.';
 
   const active = pub.players.find((p) => p.id === pub.activePlayer);
-  return active ? `${active.name} joue.` : 'En attente…';
-}
-
-function formatTimer(ms: number | undefined): string {
-  if (ms === undefined) return '—';
-  const total = Math.ceil(ms / 1000);
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  return active ? `${nomCourt(active.name).nom} joue.` : 'En attente…';
 }
 
 const NAME_KEY = 'grandes-colonies:name';
-
-/**
- * Ce que chaque action fait, dit en une phrase.
- *
- * Le coût n'est pas écrit ici : il est lu dans la table du moteur, pour
- * qu'une infobulle ne puisse pas mentir sur le prix réellement débité.
- */
-const HINTS: Record<string, { text: string; cost?: CostKind; note?: string }> = {
-  road: {
-    text: 'Prolonge ton réseau vers de nouveaux emplacements. Le plus long réseau rapporte 2 points.',
-    cost: 'road',
-  },
-  maritime: {
-    text: 'Franchit la mer vers une autre île. Compte dans le même réseau que tes routes.',
-    cost: 'maritimeRoute',
-    note: 'Le premier à bâtir sur une île secondaire gagne 1 point.',
-  },
-  settlement: {
-    text: '1 point. Produit une ressource à chaque lancer sur ses hexagones voisins.',
-    cost: 'settlement',
-    note: 'Deux colonies ne peuvent pas se toucher.',
-  },
-  city: {
-    text: '2 points au lieu d\'1, et double la production de son emplacement.',
-    cost: 'city',
-    note: 'Remplace une de tes colonies, qui retourne dans ta réserve.',
-  },
-  metropolis: {
-    text: '3 points au lieu des 2 de la cité qu\'elle améliore.',
-    cost: 'metropolis',
-    note: 'Trois seulement pour toute la partie : premier arrivé, premier servi.',
-  },
-  monument: {
-    text: '2 points, sans occuper le moindre emplacement nouveau.',
-    cost: 'monument',
-    note: 'Un seul par joueur, sur une de tes cités.',
-  },
-  devCard: {
-    text: 'Chevalier, Invention, Monopole, Construction de routes ou Bâtisseur, au hasard.',
-    cost: 'devCard',
-    note: 'Jouable à partir du tour suivant, une carte par tour.',
-  },
-  roll: {
-    text: 'Chaque joueur récolte sur les hexagones qui portent le numéro sorti.',
-    note: 'Sur un 7, le voleur bouge et les mains trop pleines se défaussent.',
-  },
-  declare: {
-    text: 'Réserve un emplacement hors de ton tour. Tes ressources sont mises de côté aussitôt.',
-    note: 'La construction se résout en fin de cycle ; en cas de conflit, le joueur actif l\'emporte.',
-  },
-  endTurn: {
-    text: 'Passe la main et ouvre la fenêtre de commerce, pendant laquelle tout le monde négocie.',
-  },
-  endCycle: {
-    text: 'Résout les annonces de construction et donne la main au joueur suivant.',
-  },
-  market: {
-    text: 'Toutes les offres de la table, y compris celles qui ne te sont pas adressées.',
-    note: 'Savoir qui réclame quoi vaut mieux que de proposer au hasard.',
-  },
-};
+/** Le volet du commerce, replié ou non : un choix qui survit à la page. */
+const VOLET_KEY = 'grandes-colonies:volet';
 
 /** Lignes de journal conservées. Au-delà, personne ne remonte. */
 const JOURNAL_LENGTH = 40;
-
-/** Ce qu'un joueur peut s'apprêter à poser. */
-type BuildKind = 'settlement' | 'city' | 'metropolis' | 'monument' | 'road' | 'maritime' | null;
-
-const BUILD_LABELS: Record<string, string> = {
-  road: 'route', maritime: 'voie maritime', settlement: 'colonie',
-  city: 'ville', metropolis: 'métropole', monument: 'monument',
-};
 
 /**
  * Les tiroirs de la version téléphone.
@@ -168,7 +106,20 @@ export function App({ url = serverUrl() }: { url?: string }) {
   const [pub, setPub] = useState<PublicGameView>();
   const [priv, setPriv] = useState<PrivatePlayerView>();
   const [timer, setTimer] = useState<TimerInfo>();
-  const [notice, setNotice] = useState<string>();
+  /** Le dernier refus. Numéroté : deux refus identiques se voient deux fois. */
+  const [notice, setNotice] = useState<{ texte: string; n: number }>();
+  const finNotice = useRef(0);
+  const nouvelles = useNouvelles();
+  /** Lu par le gestionnaire d'événements, qui naît avant qu'on ait un siège. */
+  const monId = useRef<string>(undefined);
+  /**
+   * La main telle qu'on la montre, en retard sur la vraie pendant un lancer.
+   *
+   * La vue privée arrive avec les dés : les comptes montaient donc avant
+   * qu'ils se posent, et la main vendait la mèche.
+   */
+  const [mainVue, setMainVue] = useState<ResourceCounts>({});
+  const [volet, setVolet] = useState(() => localStorage.getItem(VOLET_KEY) !== 'replie');
   /**
    * Les dernières lignes du journal, la plus récente en tête.
    *
@@ -259,7 +210,7 @@ export function App({ url = serverUrl() }: { url?: string }) {
     if (name === null) return undefined;
     const conn = new GameConnection({ url, name }, {
       onStatus: setStatus,
-      onSeat: setSeat,
+      onSeat: (siege) => { monId.current = siege.playerId; setSeat(siege); },
       onPublic: setPub,
       onPrivate: setPriv,
       onTimer: setTimer,
@@ -283,6 +234,13 @@ export function App({ url = serverUrl() }: { url?: string }) {
           setJet((precedent) => ({ a: e.a, b: e.b, n: (precedent?.n ?? 0) + 1 }));
         }
 
+        // Les nouvelles attendent les dés, elles aussi : des barbares qui
+        // débarquent avant le lancer qui les amène n'ont pas de sens.
+        const publiques = events
+          .map((e) => nouvelleDe(e, monId.current))
+          .filter((n) => n !== undefined);
+        window.setTimeout(() => nouvelles.publier(publiques), retardDes.current * 1000);
+
         const fresh = events.map(describe).filter((e): e is Entry => e !== undefined);
         if (fresh.length === 0) return;
         setJournal((current) => [...fresh.reverse(), ...current].slice(0, JOURNAL_LENGTH));
@@ -290,8 +248,9 @@ export function App({ url = serverUrl() }: { url?: string }) {
       onRejected: (r: Rejection) => {
         // Le refus est motivé par le moteur : on le montre tel quel plutôt
         // que d'inventer une explication.
-        setNotice(r.detail ?? r.reason);
-        setTimeout(() => setNotice(undefined), 3000);
+        setNotice((avant) => ({ texte: r.detail ?? r.reason, n: (avant?.n ?? 0) + 1 }));
+        window.clearTimeout(finNotice.current);
+        finNotice.current = window.setTimeout(() => setNotice(undefined), 3200);
       },
     });
     connection.current = conn;
@@ -348,6 +307,29 @@ export function App({ url = serverUrl() }: { url?: string }) {
     // `pub` est lu au passage : c'est l'arrivée du lancer qui déclenche.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jet]);
+
+  useEffect(() => {
+    if (!jetEnCours && priv) setMainVue(priv.hand);
+  }, [jetEnCours, priv]);
+
+  /** Échap défait ce qu'on venait d'armer — le geste que tout le monde tente. */
+  useEffect(() => {
+    const defaire = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      setIntent(null);
+      setCard(null);
+      setDrawer(null);
+    };
+    window.addEventListener('keydown', defaire);
+    return () => window.removeEventListener('keydown', defaire);
+  }, []);
+
+  const mesures = useMesures(compact, volet);
+
+  const basculerVolet = (): void => {
+    localStorage.setItem(VOLET_KEY, volet ? 'replie' : 'ouvert');
+    setVolet(!volet);
+  };
 
   const caps = useMemo(() => new Set(priv?.capabilities ?? []), [priv]);
 
@@ -476,6 +458,12 @@ export function App({ url = serverUrl() }: { url?: string }) {
 
   const picking = setupIntent !== null || canPick;
 
+  // Un tour qui s'achève désarme : sinon la consigne resterait à l'écran,
+  // à demander un clic que le plateau n'accepte plus.
+  useEffect(() => {
+    if (!canPick) setIntent(null);
+  }, [canPick]);
+
   /**
    * Les arêtes ouvertes à la seconde route.
    *
@@ -588,9 +576,7 @@ export function App({ url = serverUrl() }: { url?: string }) {
   // croire à une panne plutôt qu'à une attente.
   if (!pub.started) return <Lobby view={pub} me={priv.id} myName={name} />;
 
-  const me = pub.players.find((p) => p.id === priv.id);
-  const myIntents = pub.intents.filter((i) => i.player === priv.id);
-  const overLimit = (me?.handSize ?? 0) > pub.handLimit;
+    const myIntents = pub.intents.filter((i) => i.player === priv.id);
 
   /**
    * Armer un type de construction referme le tiroir.
@@ -606,10 +592,18 @@ export function App({ url = serverUrl() }: { url?: string }) {
 
   const canBuildNow = caps.has('CAN_BUILD') || freeBuilding || annonce;
 
-  /** Tous les emplacements ouverts, types confondus : la pastille de l'onglet. */
-  const spotCount = priv.spots.settlements.length + priv.spots.cities.length
-    + priv.spots.roads.length + priv.spots.maritime.length
-    + priv.spots.metropolises.length + priv.spots.monuments.length;
+  /**
+   * Combien de sortes de pièces sont à la fois payables et posables.
+   *
+   * La pastille comptait les emplacements : « 10 » sur l'onglet, pour deux
+   * constructions possibles, promettait plus que le tiroir n'en montrait.
+   */
+  const pretes = ([
+    ['road', priv.spots.roads], ['settlement', priv.spots.settlements],
+    ['city', priv.spots.cities], ['maritimeRoute', priv.spots.maritime],
+    ['metropolis', priv.spots.metropolises], ['monument', priv.spots.monuments],
+  ] as const).filter(([cout, places]) =>
+    places.length > 0 && (freeBuilding || canAfford(priv.hand, COSTS[cout]))).length;
 
   const cardCount = priv.playableDevCards.length + priv.pendingDevCards.length;
 
@@ -619,6 +613,7 @@ export function App({ url = serverUrl() }: { url?: string }) {
     <Board
       ref={plateau}
       view={pub}
+      marges={mesures.marges}
       highlightVertices={shownVertices ?? []}
       highlightEdges={shownEdges ?? []}
       onVertexClick={(vertex) => place(active, vertex)}
@@ -630,53 +625,14 @@ export function App({ url = serverUrl() }: { url?: string }) {
     />
   );
 
-  const playerList = (
-    <aside className="gc-players">
-      {pub.players.map((player) => (
-        <div
-          key={player.id}
-          className={[
-            'gc-player',
-            player.role === 'active' ? 'is-active' : '',
-            player.role === 'paired' ? 'is-paired' : '',
-            player.connected ? '' : 'is-away',
-            player.id === priv.id ? 'is-me' : '',
-          ].join(' ')}
-        >
-          <span className="gc-chip" style={{ background: colorOf(player.id, order) }} />
-          <span className="gc-name">{player.name}</span>
-          {player.role !== 'idle' && (
-            <span className="gc-role">{player.role === 'active' ? 'Actif' : 'Associé'}</span>
-          )}
-          {player.hasMonument && <span className="gc-monument" title="Monument élevé">▲</span>}
-          <span className="gc-stat">{player.publicPoints} PV · {player.handSize} c.</span>
-          {player.mustDiscard > 0 && <span className="gc-warn" title="Doit défausser">⚠</span>}
-        </div>
-      ))}
-    </aside>
-  );
-
-  const hand = (
-    <div className="gc-hand">
-      {Object.entries(priv.hand).map(([resource, count]) => (
-        <span
-          key={resource}
-          // Visé par les cartes en vol : c'est par cet attribut que
-          // l'animation retrouve la pile où atterrir.
-          data-ressource={resource}
-          className={`gc-res${recolte[resource] ? ' is-gagne' : ''}`}
-          title={RESOURCE_LABELS[resource] ?? resource}
-        >
-          <ResourceIcon resource={resource} />
-          <strong>{count}</strong>
-          {recolte[resource] ? <em className="gc-res-gain">+{recolte[resource]}</em> : null}
-        </span>
-      ))}
-      <span className={`gc-limit${overLimit ? ' is-over' : ''}`}>
-        {me?.handSize ?? 0} / {pub.handLimit}
-        {overLimit && ' — un 7 te ferait défausser'}
-      </span>
-    </div>
+  const main = (
+    <MainCartes
+      main={mainVue}
+      recolte={recolte}
+      total={total(mainVue)}
+      limite={pub.handLimit}
+      compact={compact}
+    />
   );
 
   /** Les annonces en cours, qu'on peut retirer tant que le cycle n'est pas clos. */
@@ -696,37 +652,39 @@ export function App({ url = serverUrl() }: { url?: string }) {
     </div>
   );
 
-  const buildButtons = (
+  /*
+   * Route, colonie et ville sont les trois seules constructions que le moteur
+   * sait résoudre en annonce (contrat §3) : elles seules suivent `canBuildNow`.
+   * Les trois autres ne se bâtissent qu'à son tour, et n'apparaissent que là
+   * où elles ont un emplacement — il y en a trop peu pour leur garder une
+   * place vide toute la partie.
+   */
+  const tuile = (
+    kind: Exclude<BuildKind, null>, label: string, places: number, libre: boolean,
+  ) => (
+    <Tuile
+      key={kind} label={label} picto={kind} hint={kind} places={places}
+      main={priv.hand} enabled={libre ? canBuildNow : caps.has('CAN_BUILD')}
+      offert={freeBuilding && libre} annonce={annonce && libre}
+      armed={intent === kind} compact={compact}
+      onClick={() => chooseIntent(intent === kind ? null : kind)}
+    />
+  );
+  const courantes = (
     <>
-      {/*
-        * Route, colonie et ville sont les trois seules constructions que le
-        * moteur sait résoudre en annonce (contrat §3) — d'où le verbe ici et
-        * nulle part ailleurs. Les trois sont féminines, ce qui laisse une
-        * seule tournure à écrire.
-        */}
-      <Build label={annonce ? 'Annoncer une route' : 'Route'} kind="road"
-             count={priv.spots.roads.length} annonce={annonce}
-             active={intent} setActive={chooseIntent} enabled={canBuildNow} priced={compact} />
-      <Build label={annonce ? 'Annoncer une colonie' : 'Colonie'} kind="settlement"
-             count={priv.spots.settlements.length} annonce={annonce}
-             active={intent} setActive={chooseIntent} enabled={canBuildNow} priced={compact} />
-      <Build label={annonce ? 'Annoncer une ville' : 'Ville'} kind="city"
-             count={priv.spots.cities.length} annonce={annonce}
-             active={intent} setActive={chooseIntent} enabled={canBuildNow} priced={compact} />
-      {/* La voie maritime n'apparaît que là où il y a de la mer à longer. */}
-      {priv.spots.maritime.length > 0 && (
-        <Build label="Voie maritime" kind="maritime" count={priv.spots.maritime.length}
-               active={intent} setActive={chooseIntent} enabled={caps.has('CAN_BUILD')} priced={compact} />
-      )}
-      {/* Rareté oblige : on ne montre la métropole que s'il en reste une. */}
-      {priv.spots.metropolises.length > 0 && (
-        <Build label="Métropole" kind="metropolis" count={priv.spots.metropolises.length}
-               active={intent} setActive={chooseIntent} enabled={caps.has('CAN_BUILD')} priced={compact} />
-      )}
-      {priv.spots.monuments.length > 0 && (
-        <Build label="Monument" kind="monument" count={priv.spots.monuments.length}
-               active={intent} setActive={chooseIntent} enabled={caps.has('CAN_BUILD')} priced={compact} />
-      )}
+      {tuile('road', 'Route', priv.spots.roads.length, true)}
+      {tuile('settlement', 'Colonie', priv.spots.settlements.length, true)}
+      {tuile('city', 'Ville', priv.spots.cities.length, true)}
+    </>
+  );
+  const rares = (
+    <>
+      {priv.spots.maritime.length > 0
+        && tuile('maritime', compact ? 'Voie maritime' : 'Voie mar.', priv.spots.maritime.length, false)}
+      {priv.spots.metropolises.length > 0
+        && tuile('metropolis', 'Métropole', priv.spots.metropolises.length, false)}
+      {priv.spots.monuments.length > 0
+        && tuile('monument', 'Monument', priv.spots.monuments.length, false)}
     </>
   );
 
@@ -743,9 +701,11 @@ export function App({ url = serverUrl() }: { url?: string }) {
   );
 
   const buyCard = (
-    <Action label="Carte dév." hint="devCard" priced={compact}
-            enabled={caps.has('CAN_BUY_DEV_CARD')} onClick={() => send('BUY_DEV_CARD')}
-            reason="pas assez de ressources" />
+    <Tuile
+      label="Carte dév." picto="devCard" hint="devCard" main={priv.hand}
+      enabled={caps.has('CAN_BUY_DEV_CARD')} compact={compact}
+      onClick={() => send('BUY_DEV_CARD')}
+    />
   );
 
   const tradePanel = (
@@ -797,42 +757,20 @@ export function App({ url = serverUrl() }: { url?: string }) {
       )}
 
       {robbing && (
-        <div className="gc-modal-backdrop">
-          <div className="gc-modal">
-            <header className="gc-modal-head">
-              <span className="gc-modal-title">Qui dépouilles-tu ?</span>
-            </header>
-            <p className="gc-modal-hint">
-              Une carte au hasard, prise dans la main de la victime.
-            </p>
-            <div className="gc-victims">
-              {robbing.victims.map((victim) => {
-                const target = pub.players.find((p) => p.id === victim);
-                return (
-                  <button
-                    key={victim}
-                    className="gc-action gc-action-quiet"
-                    onClick={() => moveRobber(robbing.hex, victim)}
-                  >
-                    <span className="gc-chip" style={{ background: colorOf(victim, order) }} />
-                    {target?.name ?? victim}
-                    <small>{target?.handSize ?? 0} cartes</small>
-                  </button>
-                );
-              })}
-            </div>
-            {/* Renoncer reste possible : mieux vaut un voleur bien placé sans
-                vol qu'un joueur bloqué qui n'ose pas cliquer. */}
-            <div className="gc-modal-actions">
-              <button className="gc-action gc-action-quiet" onClick={() => moveRobber(robbing.hex)}>
-                Ne voler personne
-              </button>
-            </div>
-          </div>
-        </div>
+        <Victime
+          view={pub}
+          victims={robbing.victims}
+          onChoose={(victim) => moveRobber(robbing.hex, victim)}
+        />
       )}
 
-      {notice && <div className="gc-notice">{notice}</div>}
+      {notice && <div key={notice.n} className="gc-notice" role="alert">{notice.texte}</div>}
+
+      <FriseDeTour
+        moment={momentDe(pub, priv.id, caps.has('CAN_PLACE_SETUP') && priv.chosenObjective !== undefined)}
+        me={priv.id}
+        ordre={order}
+      />
     </>
   );
 
@@ -877,47 +815,90 @@ export function App({ url = serverUrl() }: { url?: string }) {
     </>
   );
 
+  /*
+   * Lancer, finir son action, clore le cycle : trois phases distinctes du
+   * moteur (`getCapabilities`), donc jamais deux de ces droits à la fois.
+   */
+  /*
+   * L'action qui fait avancer la partie, et elle seule, sous le pouce.
+   *
+   * On ne montre pas neuf boutons de même poids : on en montre un, gros, à
+   * droite — celui qu'on cherche neuf
+   * fois sur dix — et rangent le reste derrière des onglets. L'ordre suit
+   * celui du tour, si bien qu'un seul est jamais disponible à la fois.
+   */
+  const primary = caps.has('CAN_ROLL_DICE')
+    ? { label: 'Lancer les dés', hint: 'roll', run: () => send('ROLL_DICE') }
+    : caps.has('CAN_END_TURN')
+      ? { label: 'Fin d’action', hint: 'endTurn', run: () => send('END_TURN') }
+      : caps.has('CAN_END_CYCLE')
+        ? { label: 'Fin de cycle', hint: 'endCycle', run: () => send('END_CYCLE') }
+        : undefined;
+
+  /*
+   * Ce que le plateau attend, quand il attend quelque chose.
+   *
+   * Un type armé n'a d'effet qu'au toucher suivant, ailleurs : sans cette
+   * ligne, le joueur voit son bouton s'allumer, le tiroir se fermer, et
+   * plus rien — il rappuie, et désarme ce qu'il venait d'armer.
+   */
+  const armed = knightArmed
+    ? { text: 'Chevalier : choisis l’hexagone où poser le voleur.', undo: () => setCard(null) }
+    : setupIntent !== null
+      ? { text: `Mise en place : pose ta ${BUILD_LABELS[setupIntent]} sur le plateau.` }
+      : intent !== null
+        ? {
+          text: annonce
+            ? `Choisis où annoncer ta ${BUILD_LABELS[intent]}.`
+            : `Choisis où poser ${intent === 'monument' ? 'ton' : 'ta'} ${BUILD_LABELS[intent]}.`,
+          undo: () => setIntent(null),
+        }
+        : caps.has('CAN_MOVE_ROBBER')
+          ? { text: 'Choisis l’hexagone où poser le voleur.' }
+          : undefined;
+
+  const consigne = (armed || roadCard || freeBuilding) && (
+    <div className="gc-armed gc-panneau" role="status">
+      {armed && (
+        <>
+          <span className="gc-armed-text">{armed.text}</span>
+          {armed.undo && (
+            <button className="gc-action gc-action-mini gc-action-quiet" onClick={armed.undo}>
+              Annuler
+            </button>
+          )}
+        </>
+      )}
+      {cardBanner}
+    </div>
+  );
+
+  /** Toujours là, jamais ailleurs : la main le retrouve sans regarder. */
+  const actif = pub.players.find((p) => p.id === pub.activePlayer);
+  const boutonPrincipal = (
+    <button
+      className={`gc-primary${primary ? ' is-mien' : ''}`}
+      disabled={primary === undefined}
+      onClick={() => primary?.run()}
+      title={primary ? HINTS[primary.hint]?.text : undefined}
+    >
+      {/* « En attente » alors que la table n'attend que toi serait un contresens. */}
+      {primary?.label ?? (armed && !armed.undo ? 'Joue sur le plateau' : 'En attente')}
+      {!compact && !primary && actif && actif.id !== priv.id && (
+        <small>{nomCourt(actif.name).nom} joue</small>
+      )}
+    </button>
+  );
+
+  // L'ordre qui suit un lancer en dit le résultat — « déplace le voleur »,
+  // c'est un 7 : il attend donc que les dés se posent, comme le total.
+  const consigneDuMoment = jetEnCours ? 'Les dés roulent…' : orderSentence(pub, priv);
+
+  const etatLien = status === 'open' ? '' : status === 'reconnecting' ? 'Reconnexion…' : 'Hors ligne';
+
   /* ── téléphone ────────────────────────────────────────────────────── */
 
   if (compact) {
-    /*
-     * L'action qui fait avancer la partie, et elle seule, sous le pouce.
-     *
-     * Les jeux de plateau mobiles ne montrent jamais neuf boutons de même
-     * poids : ils en montrent un, gros, à droite — celui qu'on cherche neuf
-     * fois sur dix — et rangent le reste derrière des onglets. L'ordre suit
-     * celui du tour, si bien qu'un seul est jamais disponible à la fois.
-     */
-    const primary = caps.has('CAN_ROLL_DICE')
-      ? { label: 'Lancer les dés', hint: 'roll', run: () => send('ROLL_DICE') }
-      : caps.has('CAN_END_TURN')
-        ? { label: 'Fin d’action', hint: 'endTurn', run: () => send('END_TURN') }
-        : caps.has('CAN_END_CYCLE')
-          ? { label: 'Fin de cycle', hint: 'endCycle', run: () => send('END_CYCLE') }
-          : undefined;
-
-    /*
-     * Ce que le plateau attend, quand il attend quelque chose.
-     *
-     * Un type armé n'a d'effet qu'au toucher suivant, ailleurs : sans cette
-     * ligne, le joueur voit son bouton s'allumer, le tiroir se fermer, et
-     * plus rien — il rappuie, et désarme ce qu'il venait d'armer.
-     */
-    const armed = knightArmed
-      ? { text: 'Chevalier : touche l’hexagone où poser le voleur.', undo: () => setCard(null) }
-      : setupIntent !== null
-        ? { text: `Mise en place : pose ta ${BUILD_LABELS[setupIntent] ?? 'pièce'} sur le plateau.` }
-        : intent !== null
-          ? {
-            text: annonce
-              ? `Touche l’emplacement à réserver — ${BUILD_LABELS[intent] ?? intent} annoncée.`
-              : `Touche l’emplacement — ${BUILD_LABELS[intent] ?? intent}.`,
-            undo: () => setIntent(null),
-          }
-          : caps.has('CAN_MOVE_ROBBER')
-            ? { text: 'Touche l’hexagone où poser le voleur.' }
-            : undefined;
-
     const sheet = drawer === null ? undefined
       : drawer === 'build' ? (
         <>
@@ -927,7 +908,7 @@ export function App({ url = serverUrl() }: { url?: string }) {
               boutons proposeront d’annoncer une construction pour la fin du cycle.
             </p>
           )}
-          <div className="gc-sheet-grid">{buildButtons}</div>
+          <div className="gc-sheet-grid">{courantes}{rares}</div>
           {intentChips}
         </>
       ) : drawer === 'trade' ? tradePanel
@@ -938,21 +919,18 @@ export function App({ url = serverUrl() }: { url?: string }) {
         </>
       ) : drawer === 'journal' ? (
         <Journal view={pub} entries={journal} />
-      ) : playerList;
+      ) : <Table view={pub} me={priv.id} />;
 
     return (
-      <div className="gc-app gc-compact">
+      <div className="gc-app gc-compact" style={mesures.style}>
         {/* Le plateau occupe l'écran entier ; tout le reste flotte dessus. */}
         <main className="gc-board-wrap">{board}</main>
 
         <header className="gc-hud">
-          <div className="gc-timer">{formatTimer(timer?.remainingMs)}</div>
+          <Minuteur restant={timer?.remainingMs} pause={pub.paused} taille={40} />
           <div className="gc-hud-text">
-            <div className="gc-phase">
-              Cycle {pub.cycle} · {phaseLabel(pub.phase)}
-              {status !== 'open' && ` · ${status === 'reconnecting' ? 'reconnexion…' : status}`}
-            </div>
-            <div className="gc-sentence">{orderSentence(pub, priv)}</div>
+            <div className={`gc-phase${etatLien ? ' is-lien' : ''}`}>{etatLien || `Cycle ${pub.cycle}, ${phaseLabel(pub.phase)}`}</div>
+            <div className="gc-sentence">{consigneDuMoment}</div>
           </div>
           {roll && <Dice a={roll.a} b={roll.b} total={roll.total} />}
         </header>
@@ -973,55 +951,35 @@ export function App({ url = serverUrl() }: { url?: string }) {
                 player.id === priv.id ? 'is-me' : '',
               ].join(' ')}
               onClick={() => setDrawer('players')}
-              title={`${player.name} — ${player.publicPoints} PV, ${player.handSize} cartes`}
+              aria-label={`${player.name}, ${player.publicPoints} points, ${player.handSize} cartes`}
             >
-              <span className="gc-chip" style={{ background: colorOf(player.id, order) }} />
-              <span className="gc-rail-name">{player.name}</span>
+              <Blason joueur={player.id} ordre={order} taille={22} />
+              <span className="gc-rail-name">{nomCourt(player.name).nom}</span>
               {player.mustDiscard > 0
-                ? <span className="gc-warn">⚠</span>
-                : <span className="gc-rail-pv">{player.publicPoints}</span>}
+                ? <span className="gc-warn">!</span>
+                : <Points valeur={player.publicPoints} />}
             </button>
           ))}
         </aside>
 
+        <NouvelleDeTable nouvelle={nouvelles.courante} view={pub} />
         <Gains vols={vols} />
 
-        {(armed || roadCard || freeBuilding) && (
-          <div className="gc-armed">
-            {armed && (
-              <>
-                <span className="gc-armed-text">{armed.text}</span>
-                {armed.undo && (
-                  <button className="gc-action gc-action-mini gc-action-quiet" onClick={armed.undo}>
-                    Annuler
-                  </button>
-                )}
-              </>
-            )}
-            {cardBanner}
-          </div>
-        )}
+        {consigne}
 
         <footer className="gc-dock">
-          {hand}
+          {main}
           <nav className="gc-tabs">
-            <Tab label="Bâtir" drawer="build" open={drawer} onOpen={setDrawer}
-                 badge={canBuildNow ? spotCount : undefined} lit={intent !== null} />
-            <Tab label="Commerce" drawer="trade" open={drawer} onOpen={setDrawer}
+            <Tab label="Bâtir" picto="settlement" drawer="build" open={drawer} onOpen={setDrawer}
+                 badge={canBuildNow ? pretes : undefined} lit={intent !== null} />
+            <Tab label="Commerce" picto="trade" drawer="trade" open={drawer} onOpen={setDrawer}
                  badge={pub.offers.length || undefined}
                  lit={caps.has('CAN_TRADE_PLAYER') || caps.has('CAN_TRADE_BANK')} />
-            <Tab label="Cartes" drawer="cards" open={drawer} onOpen={setDrawer}
+            <Tab label="Cartes" picto="devCard" drawer="cards" open={drawer} onOpen={setDrawer}
                  badge={cardCount || undefined} lit={card !== null} />
-            <Tab label="Journal" drawer="journal" open={drawer} onOpen={setDrawer} />
+            <Tab label="Journal" picto="journal" drawer="journal" open={drawer} onOpen={setDrawer} />
           </nav>
-          {/* Toujours là, jamais ailleurs : le pouce le retrouve sans regarder. */}
-          <button
-            className="gc-primary"
-            disabled={primary === undefined}
-            onClick={() => primary?.run()}
-          >
-            {primary?.label ?? 'En attente'}
-          </button>
+          {boutonPrincipal}
         </footer>
 
         {drawer !== null && (
@@ -1063,48 +1021,59 @@ export function App({ url = serverUrl() }: { url?: string }) {
   /* ── grand écran ──────────────────────────────────────────────────── */
 
   return (
-    <div className="gc-app">
-      <header className="gc-order">
-        <div className="gc-timer">{formatTimer(timer?.remainingMs)}</div>
-        <div className="gc-order-text">
-          <div className="gc-phase">
-            Cycle {pub.cycle} · {phaseLabel(pub.phase)}
-          </div>
-          <div className="gc-sentence">{orderSentence(pub, priv)}</div>
-          <div className="gc-who">
-            Actif : {nameOf(pub, pub.activePlayer)} · Associé : {nameOf(pub, pub.pairedPlayer)}
-            {status !== 'open' && ` · ${status === 'reconnecting' ? 'reconnexion…' : status}`}
-          </div>
+    <div className={`gc-app gc-bureau${volet ? '' : ' is-replie'}`} style={mesures.style}>
+      <main className="gc-board-wrap">{board}</main>
+
+      <Table view={pub} me={priv.id} />
+
+      <header className="gc-plaque gc-panneau">
+        <Minuteur restant={timer?.remainingMs} pause={pub.paused} taille={72} />
+        <div className="gc-plaque-texte">
+          <div className="gc-phase">{etatLien || `Cycle ${pub.cycle}, ${phaseLabel(pub.phase)}`}</div>
+          <div className="gc-sentence">{consigneDuMoment}</div>
         </div>
-        {roll && <Dice a={roll.a} b={roll.b} total={roll.total} />}
+        {/* La place des dés est gardée même avant le premier lancer. */}
+        <div className="gc-plaque-des">
+          {roll && <Dice a={roll.a} b={roll.b} total={roll.total} />}
+        </div>
       </header>
 
-      <div className="gc-main">
-        {playerList}
+      <NouvelleDeTable nouvelle={nouvelles.courante} view={pub} />
 
-        {/*
-          * Le commerce garde sa colonne en permanence, même quand on ne peut
-          * rien y faire. Le faire apparaître et disparaître décalait le
-          * journal et recentrait le plateau à chaque changement de phase, et
-          * une interface qui bouge sous le doigt se lit mal.
-          */}
-        <div className="gc-side">
+      {/*
+        * Le volet garde sa place même quand on ne peut rien y faire : le faire
+        * apparaître au gré des phases décalait le journal et recentrait le
+        * plateau à chaque cycle. C'est au joueur, et à lui seul, de le replier.
+        */}
+      <button className="gc-volet" onClick={basculerVolet} aria-expanded={volet}
+              title={volet ? 'Replier le commerce et le journal' : 'Ouvrir le commerce et le journal'}>
+        {volet ? '›' : <><Picto nom="trade" taille={22} />Commerce et journal
+          {pub.offers.length > 0 && <span className="gc-volet-badge">{pub.offers.length}</span>}</>}
+      </button>
+      {volet && (
+        <div className="gc-side gc-panneau">
           {tradePanel}
           <Journal view={pub} entries={journal} />
         </div>
-
-        <main className="gc-board-wrap">{board}</main>
-      </div>
+      )}
 
       <Gains vols={vols} />
 
-      <footer className="gc-footer">
-        {hand}
+      <div className="gc-consignes">
         {intentChips}
-        {cardBanner}
+        {consigne}
+      </div>
 
-        <div className="gc-actions">
-          {buildButtons}
+      <footer className="gc-pupitre gc-panneau">
+        {main}
+        {/* Les rares d'abord : la rangée est calée à droite, elles viennent
+            donc pousser dans le vide et non décaler les tuiles qu'on vise. */}
+        <div className="gc-tuiles">
+          {rares}
+          {courantes}
+          {buyCard}
+        </div>
+        <div className="gc-pupitre-pile">
           {devCards(false)}
           <Hint text={HINTS['market']?.text ?? ''} note={HINTS['market']?.note ?? ''}>
             <button className="gc-action gc-action-quiet" onClick={() => setMarket(true)}>
@@ -1112,14 +1081,8 @@ export function App({ url = serverUrl() }: { url?: string }) {
               <small>{pub.offers.length} offre{pub.offers.length > 1 ? 's' : ''}</small>
             </button>
           </Hint>
-          <Action label="Lancer les dés" hint="roll"
-                  enabled={caps.has('CAN_ROLL_DICE')} onClick={() => send('ROLL_DICE')} />
-          {buyCard}
-          <Action label="Fin d'action" hint="endTurn"
-                  enabled={caps.has('CAN_END_TURN')} onClick={() => send('END_TURN')} />
-          <Action label="Fin de cycle" hint="endCycle"
-                  enabled={caps.has('CAN_END_CYCLE')} onClick={() => send('END_CYCLE')} />
         </div>
+        {boutonPrincipal}
       </footer>
 
       {overlays}
@@ -1134,8 +1097,9 @@ export function App({ url = serverUrl() }: { url?: string }) {
  * offres sur la table, cartes en main. Sans elle, il faudrait ouvrir chaque
  * tiroir à chaque tour pour savoir s'il a quelque chose à dire.
  */
-function Tab({ label, drawer, open, onOpen, badge, lit = false }: {
+function Tab({ label, picto, drawer, open, onOpen, badge, lit = false }: {
   label: string;
+  picto: string;
   drawer: Exclude<Drawer, null>;
   open: Drawer;
   onOpen: (drawer: Drawer) => void;
@@ -1147,138 +1111,19 @@ function Tab({ label, drawer, open, onOpen, badge, lit = false }: {
       className={`gc-tab${open === drawer ? ' is-open' : ''}${lit ? ' is-lit' : ''}`}
       onClick={() => onOpen(open === drawer ? null : drawer)}
     >
+      <Picto nom={picto} taille={20} />
       {label}
       {badge !== undefined && badge > 0 && <span className="gc-tab-badge">{badge}</span>}
     </button>
   );
 }
 
-/** Saisie du nom, avant la première connexion. */
-function NameEntry({ onChoose }: { onChoose: (name: string) => void }) {
-  const [value, setValue] = useState('');
-  const ready = value.trim().length > 0;
-
-  return (
-    <div className="gc-splash">
-      <h1>Grandes Colonies</h1>
-      <form
-        className="gc-join"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (ready) onChoose(value.trim().slice(0, 18));
-        }}
-      >
-        <label htmlFor="gc-name">Ton nom</label>
-        <input
-          id="gc-name"
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          placeholder="Pierre"
-          maxLength={18}
-          autoFocus
-        />
-        <button className="gc-action" type="submit" disabled={!ready}>Rejoindre</button>
-      </form>
-    </div>
-  );
-}
-
-/**
- * Bouton de construction : il bascule le plateau en mode « choisis un
- * emplacement » plutôt que d'agir aussitôt.
- *
- * Le nombre d'emplacements disponibles est affiché : un joueur qui a les
- * ressources mais aucun endroit où bâtir doit le comprendre sans essayer.
- */
-function Build({ label, kind, count, active, setActive, enabled, annonce = false, priced = false }: {
-  label: string;
-  kind: Exclude<BuildKind, null>;
-  count: number;
-  active: BuildKind;
-  setActive: (kind: BuildKind) => void;
-  enabled: boolean;
-  /** Le clic annoncera au lieu de bâtir : le bouton doit le dire lui-même. */
-  annonce?: boolean;
-  /** Le prix écrit sur le bouton, au lieu d'une infobulle au survol. */
-  priced?: boolean;
-}) {
-  const usable = enabled && count > 0;
-  const hint = HINTS[kind];
-  const button = (
-    <button
-      className={`gc-action${active === kind ? ' is-armed' : ''}${annonce ? ' gc-action-quiet' : ''}`}
-      disabled={!usable}
-      onClick={() => setActive(active === kind ? null : kind)}
-    >
-      {label}
-      {priced && hint?.cost && <CostLine cost={COSTS[hint.cost]} className="gc-action-cost" />}
-      {enabled && count === 0 && <small>aucun emplacement</small>}
-      {usable && (
-        <small>
-          {count} emplacement{count > 1 ? 's' : ''}{annonce ? ' · fin de cycle' : ''}
-        </small>
-      )}
-    </button>
-  );
-
-  /*
-   * Sur téléphone, pas d'infobulle.
-   *
-   * Elle s'ouvre au survol, geste qui n'existe pas au doigt ; le toucher qui
-   * la déclenchait était le même que celui qui arme le bouton, si bien
-   * qu'elle apparaissait pour disparaître aussitôt — après avoir recouvert
-   * les boutons voisins et débordé du panneau, qui défile et donc rogne.
-   * Le prix vaut mieux dit sur le bouton, où il reste.
-   */
-  if (priced) return button;
-
-  // Hors de son tour, c'est la mécanique de l'annonce qu'il faut expliquer,
-  // pas celle de la construction : le geste est le même, la conséquence non.
-  const aide = annonce ? HINTS['declare'] : hint;
-
-  return (
-    <Hint text={aide?.text ?? ''} {...(aide?.cost ? { cost: aide.cost } : {})}
-          {...(aide?.note ? { note: aide.note } : {})}>
-      {button}
-    </Hint>
-  );
-}
-
-/** Un bouton qui dit pourquoi il est grisé — exigence du brief d'interface. */
-function Action({ label, enabled, onClick, reason, hint, priced = false }: {
-  label: string; enabled: boolean; onClick: () => void;
-  reason?: string; hint?: string; priced?: boolean;
-}) {
-  const help = hint === undefined ? undefined : HINTS[hint];
-  const button = (
-    <button className="gc-action" disabled={!enabled} onClick={onClick}>
-      {label}
-      {priced && help?.cost && <CostLine cost={COSTS[help.cost]} className="gc-action-cost" />}
-      {!enabled && reason && <small>{reason}</small>}
-    </button>
-  );
-
-  if (priced) return button;
-
-  return (
-    <Hint text={help?.text ?? ''} {...(help?.cost ? { cost: help.cost } : {})}
-          {...(help?.note ? { note: help.note } : {})}>
-      {button}
-    </Hint>
-  );
-}
-
-function nameOf(view: PublicGameView, id: string | undefined): string {
-  if (!id) return '—';
-  return view.players.find((p) => p.id === id)?.name ?? id;
-}
-
 function phaseLabel(phase: PublicGameView['phase']): string {
   switch (phase) {
-    case 'setup': return 'Mise en place';
-    case 'production': return 'Production';
-    case 'activeTurn': return 'Tour';
-    case 'freeTrade': return 'Commerce libre';
-    case 'ended': return 'Partie terminée';
+    case 'setup': return 'mise en place';
+    case 'production': return 'production';
+    case 'activeTurn': return 'tour de jeu';
+    case 'freeTrade': return 'commerce libre';
+    case 'ended': return 'partie terminée';
   }
 }

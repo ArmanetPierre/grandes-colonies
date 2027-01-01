@@ -7,7 +7,7 @@
  * Le panneau assume donc trois formes de choix, mais garde une règle : on
  * clique la carte, *puis* on précise. Jamais l'inverse.
  *
- * Les cartes achetées ce tour restent visibles, grisées : les cacher ferait
+ * Les cartes achetées ce tour restent visibles, de dos : les cacher ferait
  * croire à l'achat perdu.
  */
 
@@ -16,6 +16,8 @@ import { useState } from 'react';
 import type { PrivatePlayerView } from '@grandes-colonies/protocol';
 
 import { CARD_TITLES, DevCardArt } from './DevCardArt.jsx';
+import { Jeton } from './Jeton.jsx';
+import { Modale } from './Modale.jsx';
 import { RESOURCE_LABELS, ResourceIcon } from './ResourceIcon.jsx';
 
 /** Les ressources qu'une carte peut viser — l'or et le poisson compris. */
@@ -68,30 +70,43 @@ export function DevCards({
     else onBoardCard({ kind: card as CardRequest['kind'] });
   };
 
-  /** La main elle-même : les mêmes cartes dans la modale et dans le tiroir. */
-  const main = (
-    <div className="gc-devcards">
+  const nombre = playable.length + pending.length;
+
+  /*
+   * La main elle-même : les mêmes cartes dans la modale et dans le tiroir.
+   *
+   * Tenue en éventail. Chaque carte connaît son rang et le compte total, la
+   * feuille de style en tire l'angle et la descente — et quand la main
+   * grossit, les cartes se chevauchent au lieu de passer à la ligne.
+   */
+  const main = nombre === 0 ? (
+    <p className="gc-devcards-idle">
+      Aucune carte en main. Une carte s’achète pour un minerai, une laine et un blé.
+    </p>
+  ) : (
+    <div className="gc-devcards" style={{ ['--n' as string]: nombre }}>
       {playable.map((card, index) => (
         <button
           key={`${card}-${index}`}
           className="gc-card-button"
+          style={{ ['--i' as string]: index }}
           disabled={!playableFor(card)}
-          title={CARD_TITLES[card] ?? card}
+          title={playableFor(card) ? `Jouer ${CARD_TITLES[card] ?? card}` : 'Jouable à ton tour, une carte par tour'}
           onClick={() => (armed === card ? onCancel() : start(card))}
         >
           <DevCardArt card={card} armed={armed === card} />
         </button>
       ))}
-      {/* Face cachée : on la montre quand même, la cacher ferait croire à
-          l'achat perdu. */}
       {pending.map((card, index) => (
-        <button key={`p-${card}-${index}`} className="gc-card-button" disabled>
+        <button
+          key={`p-${card}-${index}`}
+          className="gc-card-button"
+          style={{ ['--i' as string]: playable.length + index }}
+          disabled
+        >
           <DevCardArt card={card} facedown />
         </button>
       ))}
-      {playable.length + pending.length === 0 && (
-        <p className="gc-devcards-idle">Aucune carte en main.</p>
-      )}
     </div>
   );
 
@@ -108,42 +123,33 @@ export function DevCards({
       {inline ? main : (
       <button
         className={`gc-action gc-action-quiet${armed !== undefined ? ' is-armed' : ''}`}
-        disabled={playable.length + pending.length === 0}
+        disabled={nombre === 0}
         onClick={() => setOpen(true)}
       >
         Mes cartes
         <small>
-          {playable.length + pending.length === 0
-            ? 'aucune'
-            : `${playable.length + pending.length} en main`}
+          {nombre === 0 ? 'aucune' : `${nombre} en main`}
         </small>
       </button>
       )}
 
       {open && (
-        <div className="gc-modal-backdrop" onClick={() => setOpen(false)}>
-          <div className="gc-modal gc-modal-wide" onClick={(e) => e.stopPropagation()}>
-            <header className="gc-modal-head">
-              <span className="gc-modal-title">Mes cartes</span>
-              <span className="gc-modal-count">{playable.length} jouable{playable.length > 1 ? 's' : ''}</span>
-            </header>
-            <p className="gc-modal-hint">
-              Une seule carte par tour, et jamais celle achetée le tour même.
-            </p>
-
-            {main}
-
-            <div className="gc-modal-actions">
-              <button className="gc-action gc-action-quiet" onClick={() => setOpen(false)}>Fermer</button>
-            </div>
-          </div>
-        </div>
+        <Modale
+          titre="Tes cartes"
+          compte={`${playable.length} jouable${playable.length > 1 ? 's' : ''}`}
+          aide="Une seule carte par tour, et jamais celle achetée le tour même."
+          large
+          className="gc-modal-main"
+          onClose={() => setOpen(false)}
+        >
+          {main}
+        </Modale>
       )}
 
       {choosing === 'invention' && (
         <PickResources
           title="Invention"
-          hint="Choisis deux ressources : la banque te les donne."
+          hint="Choisis deux ressources, la banque te les donne."
           count={2}
           onCancel={() => setChoosing(null)}
           onConfirm={(picked) => { onInvention(picked); setChoosing(null); }}
@@ -153,7 +159,7 @@ export function DevCards({
       {choosing === 'monopoly' && (
         <PickResources
           title="Monopole"
-          hint="Choisis une ressource : tous les autres joueurs te la cèdent."
+          hint="Nomme une ressource, tous les autres joueurs te la cèdent."
           count={1}
           onCancel={() => setChoosing(null)}
           onConfirm={(picked) => {
@@ -171,7 +177,9 @@ export function DevCards({
  * Choix de ressources, à une ou deux unités.
  *
  * Le bouton de validation ne s'active qu'au compte exact : le moteur refuse
- * tout autre nombre, autant que l'écran le dise avant l'aller-retour.
+ * tout autre nombre, autant que l'écran le dise avant l'aller-retour. Une
+ * fois le compte atteint, une touche de plus remplace la plus ancienne — on
+ * change d'avis sans avoir à défaire d'abord.
  */
 function PickResources({ title, hint, count, onConfirm, onCancel }: {
   title: string;
@@ -180,52 +188,61 @@ function PickResources({ title, hint, count, onConfirm, onCancel }: {
   onConfirm: (picked: Record<string, number>) => void;
   onCancel: () => void;
 }) {
-  const [picked, setPicked] = useState<Record<string, number>>({});
-  const total = Object.values(picked).reduce((sum, n) => sum + n, 0);
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  const ready = picked.length === count;
 
-  const add = (resource: string, delta: number): void => {
-    setPicked((current) => {
-      const next = (current[resource] ?? 0) + delta;
-      if (next < 0) return current;
-      if (delta > 0 && total >= count) return current;
-      const updated = { ...current, [resource]: next };
-      if (next === 0) delete updated[resource];
-      return updated;
-    });
+  const confirm = (): void => {
+    const counts: Record<string, number> = {};
+    for (const resource of picked) counts[resource] = (counts[resource] ?? 0) + 1;
+    onConfirm(counts);
   };
 
   return (
-    <div className="gc-modal-backdrop">
-      <div className="gc-modal">
-        <header className="gc-modal-head">
-          <span className="gc-modal-title">{title}</span>
-          <span className="gc-modal-count">{total} / {count}</span>
-        </header>
-        <p className="gc-modal-hint">{hint}</p>
-
-        <div className="gc-pick-grid">
-          {CHOOSABLE.map((resource) => (
-            <div key={resource} className="gc-pick-row">
-              <span className="gc-pick-name">
-                <ResourceIcon resource={resource} />
-                {RESOURCE_LABELS[resource] ?? resource}
-              </span>
-              <button className="gc-action gc-action-mini" onClick={() => add(resource, -1)}
-                      disabled={(picked[resource] ?? 0) === 0}>−</button>
-              <span className="gc-pick-count">{picked[resource] ?? 0}</span>
-              <button className="gc-action gc-action-mini" onClick={() => add(resource, 1)}
-                      disabled={total >= count}>+</button>
-            </div>
-          ))}
-        </div>
-
-        <div className="gc-modal-actions">
+    <Modale
+      titre={title}
+      aide={hint}
+      onClose={onCancel}
+      pied={(
+        <>
           <button className="gc-action gc-action-quiet" onClick={onCancel}>Annuler</button>
-          <button className="gc-action" disabled={total !== count} onClick={() => onConfirm(picked)}>
-            Jouer
+          <button className="gc-action" disabled={!ready} onClick={confirm}>
+            {ready ? 'Jouer la carte' : `Choisis-en ${count - picked.length}`}
           </button>
+        </>
+      )}
+    >
+      {count > 1 && (
+        <div className="gc-pioche">
+          {Array.from({ length: count }, (_, i) => {
+            const resource = picked[i];
+            return resource === undefined ? (
+              <span key={i} className="gc-pioche-vide" />
+            ) : (
+              <button
+                key={`${i}-${resource}`}
+                type="button"
+                className="gc-pioche-carte"
+                aria-label={`Retirer ${RESOURCE_LABELS[resource] ?? resource}`}
+                onClick={() => setPicked(picked.filter((_r, rang) => rang !== i))}
+              >
+                <ResourceIcon resource={resource} size={34} />
+              </button>
+            );
+          })}
         </div>
+      )}
+      <div className="gc-jetons gc-jetons-grands">
+        {CHOOSABLE.map((resource) => (
+          <Jeton
+            key={resource}
+            resource={resource}
+            choisi={picked.includes(resource)}
+            onClick={() => setPicked([...picked, resource].slice(-count))}
+          >
+            <span className="gc-jeton-nom">{RESOURCE_LABELS[resource] ?? resource}</span>
+          </Jeton>
+        ))}
       </div>
-    </div>
+    </Modale>
   );
 }

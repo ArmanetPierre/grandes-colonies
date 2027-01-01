@@ -43,21 +43,6 @@ export interface DevCardArtProps {
   readonly armed?: boolean;
 }
 
-/**
- * Un ornement d'angle, repris des grecques du thème.
- *
- * Quatre exemplaires pivotés suffisent à encadrer la carte sans qu'aucune
- * image ne soit chargée.
- */
-function Corner({ at }: { at: string }) {
-  return (
-    <svg className={`gc-card-corner is-${at}`} viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M1 15V5.5A4.5 4.5 0 0 1 5.5 1H15" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M4.6 15V7.2A2.6 2.6 0 0 1 7.2 4.6H15" fill="none" stroke="currentColor" strokeWidth="1" opacity=".5" />
-    </svg>
-  );
-}
-
 export function DevCardArt({ card, facedown = false, armed = false }: DevCardArtProps) {
   const title = CARD_TITLES[card] ?? card;
 
@@ -65,8 +50,10 @@ export function DevCardArt({ card, facedown = false, armed = false }: DevCardArt
     return (
       <div className="gc-card is-facedown" title="Achetée ce tour : jouable au prochain">
         <div className="gc-card-frame">
-          <img src="/assets/cards/card_back_dev.jpg" alt="" className="gc-card-back" />
-          <span className="gc-card-wait">achetée ce tour</span>
+          <div className="gc-card-plate">
+            <span className="gc-card-title">{title}</span>
+            <span className="gc-card-effect">Jouable au prochain tour.</span>
+          </div>
         </div>
       </div>
     );
@@ -82,7 +69,6 @@ export function DevCardArt({ card, facedown = false, armed = false }: DevCardArt
         {art !== undefined && (
           <div className="gc-card-art" style={{ backgroundImage: `url(/assets/cards/${art}.jpg)` }} />
         )}
-        <Corner at="tl" /><Corner at="tr" /><Corner at="bl" /><Corner at="br" />
 
         <div className="gc-card-plate">
           <span className="gc-card-title">{title}</span>

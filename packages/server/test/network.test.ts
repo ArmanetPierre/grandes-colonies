@@ -268,6 +268,39 @@ describe('spike réseau', () => {
     await pause(150);
   }), 20000);
 
+  it('garde présent le joueur revenu avant que son ancienne connexion ne tombe', async () => withServer(async (url) => {
+    // Un téléphone qui change de réseau se reconnecte avant que le serveur ait
+    // vu mourir l'ancienne connexion : les deux se chevauchent un moment.
+    const watcher = await TestClient.connect(url);
+    watcher.send({ type: 'join', name: 'Témoin' });
+    await watcher.waitFor('seat');
+
+    const ancienne = await TestClient.connect(url);
+    ancienne.send({ type: 'join', name: 'Mobile' });
+    const seat = await ancienne.waitFor('seat');
+
+    const nouvelle = await TestClient.connect(url);
+    nouvelle.send({ type: 'join', token: seat.payload['token'] });
+    expect((await nouvelle.waitFor('seat')).payload['playerId']).toBe(seat.payload['playerId']);
+
+    const present = (): boolean | undefined => {
+      const view = watcher.framesOf('public').at(-1)!.payload;
+      const players = view['players'] as { id: string; connected: boolean }[];
+      return players.find((p) => p.id === seat.payload['playerId'])?.connected;
+    };
+
+    await ancienne.close();
+    await pause(150);
+    expect(present()).toBe(true);
+
+    // La dernière connexion partie, l'absence redevient vraie.
+    await nouvelle.close();
+    await pause(150);
+    expect(present()).toBe(false);
+
+    await watcher.close();
+  }), 30000);
+
   it('refuse une commande jouée au nom d un autre siège', async () => withServer(async (url) => {
     const a = await TestClient.connect(url);
     a.send({ type: 'join' });

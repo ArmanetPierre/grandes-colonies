@@ -8,11 +8,16 @@
  *
  * L'écran est donc bloquant. Sans lui, le moteur retombait sur le premier des
  * deux objectifs et le choix n'avait tout simplement jamais lieu.
+ *
+ * Les deux cartes arrivent de dos et se retournent. Elles sont cliquables
+ * aussitôt : la mise en place a un minutier, et on ne fait pas attendre un
+ * joueur pressé pour une jolie rotation.
  */
 
 import type { PrivatePlayerView } from '@grandes-colonies/protocol';
 
-import { objectiveDescription, objectiveTitle } from './objectives.js';
+import { Modale } from './Modale.jsx';
+import { objectiveArt, objectiveDescription, objectiveTitle } from './objectives.js';
 
 export interface ObjectiveChoiceProps {
   readonly priv: PrivatePlayerView;
@@ -21,29 +26,38 @@ export interface ObjectiveChoiceProps {
 
 export function ObjectiveChoice({ priv, onChoose }: ObjectiveChoiceProps) {
   return (
-    <div className="gc-modal-backdrop">
-      <div className="gc-modal gc-modal-wide">
-        <header className="gc-modal-head">
-          <span className="gc-modal-title">Ton objectif secret</span>
-        </header>
-        <p className="gc-modal-hint">
-          Garde-en un. Il vaut 2 points, personne ne le connaîtra avant la fin
-          de la partie.
-        </p>
-
-        <div className="gc-objectives">
-          {priv.offeredObjectives.map((objective) => (
+    <Modale
+      titre="Ton objectif secret"
+      aide="Garde-en un. Il vaut 2 points, et personne ne le connaîtra avant la fin."
+      large
+      className="gc-modal-objectif"
+    >
+      <div className="gc-objectives">
+        {priv.offeredObjectives.map((objective, i) => {
+          const art = objectiveArt(objective);
+          return (
             <button
               key={objective}
               className="gc-objective"
+              style={{ ['--i' as string]: i }}
               onClick={() => onChoose(objective)}
             >
-              <span className="gc-objective-title">{objectiveTitle(objective)}</span>
-              <span className="gc-objective-desc">{objectiveDescription(objective)}</span>
+              <span className="gc-objective-corps">
+                <span className="gc-objective-dos" />
+                <span
+                  className="gc-objective-face"
+                  style={art === undefined ? undefined : { backgroundImage: `url(${art})` }}
+                >
+                  <span className="gc-objective-plaque">
+                    <span className="gc-objective-title">{objectiveTitle(objective)}</span>
+                    <span className="gc-objective-desc">{objectiveDescription(objective)}</span>
+                  </span>
+                </span>
+              </span>
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
-    </div>
+    </Modale>
   );
 }

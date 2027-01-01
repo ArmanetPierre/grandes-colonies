@@ -1,53 +1,66 @@
 /* ═══════════════════════════════════════════════════════════════════════
-   Grandes Colonies — thème « Céramique »
-   Grèce antique, céramique à figures rouges. Retenu le 26/08/2026.
+   Grandes Colonies — thème « Figures noires »
+   Céramique grecque à figures noires : panneaux de vernis, actions en argile,
+   texte en engobe, distinctions en or, et la mer pour fond.
 
-   Ce fichier est la source de vérité des couleurs, polices et espacements.
-   Le client React le consomme tel quel : aucune valeur codée en dur ailleurs.
+   Il remplace le thème parchemin du 26/08/2026. Ce fichier est la référence
+   écrite des valeurs ; deux copies les emploient et doivent le suivre :
+     - packages/client/src/styles/theme.css   les écrans des joueurs
+     - apps/host/src/hostPage.ts              l'écran de l'hôte, page unique
+                                              servie sans étape de construction
 
    Comparaison des thèmes écartés : assets/preview/themes.html
    ═══════════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* ─── Surfaces ────────────────────────────────────────────────────────
-     Fond argile plutôt que blanc : moins agressif qu'un thème clair
-     classique, et cohérent avec les tuiles du plateau. */
-  --gc-bg:        #DFCFAC;  /* fond général, terre cuite claire */
-  --gc-surface:   #E9DCBE;  /* panneaux */
-  --gc-raised:    #F2E9D4;  /* éléments posés : jetons, puces de ressource */
-  --gc-line:      #C3AC80;  /* filets et séparateurs */
+  /* ─── Matières ──────────────────────────────────────────────────────── */
+  --gc-vernis:      #211713;  /* noir de vernis : les panneaux */
+  --gc-vernis-haut: #34251E;  /* vernis éclairé : éléments posés dessus */
+  --gc-vernis-bas:  #150E0B;  /* creux : champs, glissières */
+  --gc-argile:      #D9743A;  /* l'argile cuite : ce qui s'actionne */
+  --gc-argile-vif:  #EE9257;  /* son arête éclairée */
+  --gc-argile-cuit: #A84A1F;  /* sa tranche */
+  --gc-engobe:      #F5E8CC;  /* l'engobe clair : texte, emblèmes */
+  --gc-engobe-ombre:#DCC79D;
+  --gc-egee:        #2F7FA6;  /* la mer vue de près : rôle associé */
 
-  /* ─── Texte ─────────────────────────────────────────────────────────── */
-  --gc-ink:       #1B1310;  /* texte principal — contraste 13:1 sur --gc-bg */
-  --gc-ink-soft:  #5E4A38;  /* texte secondaire, libellés */
-
-  /* ─── Couleurs de marque ────────────────────────────────────────────── */
-  --gc-accent:    #A63A17;  /* rouge à figures : action principale, timer */
-  --gc-accent-ink:#F4E7CE;  /* texte posé sur --gc-accent */
-  --gc-second:    #2E2621;  /* noir de vernis : rôle associé, éléments sobres */
-  --gc-gold:      #8A6420;  /* or patiné : distinctions, majorités */
-  --gc-danger:    #7E2410;  /* alerte : limite de main, timer sous 10 s */
+  /* ─── Rôles ─────────────────────────────────────────────────────────── */
+  --gc-bg:        #14384F;              /* la mer, derrière tout */
+  --gc-surface:   var(--gc-vernis);
+  --gc-raised:    var(--gc-vernis-haut);
+  --gc-line:      #5D4434;              /* filets et séparateurs */
+  --gc-ink:       var(--gc-engobe);     /* texte principal */
+  --gc-ink-soft:  #CBB08A;              /* texte secondaire, libellés */
+  --gc-accent:    var(--gc-argile);     /* action principale, joueur actif */
+  --gc-accent-ink:#1E120C;              /* texte posé sur l'argile */
+  --gc-second:    var(--gc-egee);
+  --gc-gold:      #E3B04B;              /* distinctions, majorités, victoire */
+  --gc-danger:    #F0715A;              /* limite de main, fin de minuteur */
+  --gc-pret:      #A9C36A;              /* prêt, possible */
 
   /* ─── Typographie ───────────────────────────────────────────────────────
-     Trois familles, trois rôles. Le partage compte autant que le choix :
-     un serif classique partout rendrait les données illisibles à 12 joueurs.
+     Deux familles, deux rôles.
 
-       display : titres, phases, timer — porte l'identité
-       body    : phrases de jeu, textes de carte — se lit en continu
-       ui      : chiffres, statistiques, boutons — doit rester net à 11 px */
+       display : titres, phases, noms annoncés — jamais un chiffre : le zéro
+                 de Marcellus est un O et son un est un I
+       ui/body : tout le reste, chiffres alignés compris */
   --gc-font-display: 'Marcellus', Georgia, 'Times New Roman', serif;
-  --gc-font-body:    'Cormorant Garamond', Georgia, serif;
-  --gc-font-ui:      'Inter', system-ui, -apple-system, sans-serif;
+  --gc-font-body:    'Alegreya Sans', system-ui, sans-serif;
+  --gc-font-ui:      'Alegreya Sans', system-ui, sans-serif;
 
-  /* Les chiffres doivent s'aligner en colonne : PV, cartes, timer. */
-  --gc-num: tabular-nums;
+  /* Alegreya Sans dessine ses chiffres à l'ancienne par défaut : on demande
+     des chiffres de même hauteur, et alignés en colonne. */
+  --gc-num: lining-nums tabular-nums;
 
-  /* ─── Formes ──────────────────────────────────────────────────────────
-     Angles vifs : la céramique n'a pas de coins arrondis. */
-  --gc-radius:    0px;
-  --gc-radius-lg: 2px;
-  --gc-shadow:    0 1px 0 rgba(40, 25, 10, .22);
-  --gc-shadow-lg: 0 2px 6px rgba(40, 25, 10, .28);
+  /* ─── Formes ────────────────────────────────────────────────────────── */
+  --gc-radius:    6px;    /* boutons, champs — « rayon-s » dans les copies */
+  --gc-radius-lg: 10px;   /* panneaux — « rayon » dans les copies */
+  --gc-shadow:    0 2px 6px rgba(8, 12, 18, .4);
+  --gc-shadow-lg: 0 14px 40px rgba(5, 12, 20, .55);
+
+  /* ─── Mouvement ─────────────────────────────────────────────────────── */
+  --gc-pose:   cubic-bezier(.2, 1.35, .4, 1);  /* ce qu'on pose : dépasse, puis se cale */
+  --gc-glisse: cubic-bezier(.25, .8, .3, 1);   /* ce qui se déplace */
 
   /* ─── Espacements ─────────────────────────────────────────────────────── */
   --gc-gap-xs: 4px;
@@ -59,13 +72,12 @@
 /* ═══════════════════════════════════════════════════════════════════════
    Identités des 12 joueurs
 
-   Douze couleurs réellement distinctes n'existent pas — surtout appliquées
-   à une route de trois pixels sur un plateau dézoomé, et surtout pour un
-   joueur daltonien. L'identité est donc TRIPLE : couleur + forme + motif.
-   Retirer mentalement la couleur doit encore laisser douze identités.
+   Douze couleurs réellement distinctes n'existent pas, surtout pour un
+   joueur daltonien. L'identité est donc DOUBLE : une couleur et un emblème,
+   réunis sur un bouclier. Retirer la couleur laisse encore douze emblèmes.
 
-   Les teintes sont choisies pour tenir sur le fond argile --gc-bg, pas sur
-   du blanc : plusieurs couleurs vives standard y disparaîtraient.
+   La source est packages/protocol/src/identites.ts, que lisent le client et
+   l'écran de l'hôte ; les couleurs ci-dessous n'en sont que le rappel.
    ═══════════════════════════════════════════════════════════════════════ */
 
 :root {
@@ -83,7 +95,10 @@
   --gc-p12: #3A3A3A;  /* anthracite    */
 }
 
-/* Formes — six silhouettes, chacune utilisée deux fois, jamais avec le
+/* Ancienne identité, par forme et motif : plus employée par le jeu, gardée
+   parce que assets/preview/identities.html la montre encore.
+
+   Formes — six silhouettes, chacune utilisée deux fois, jamais avec le
    même motif. Un joueur est donc unique par (forme × motif) seul. */
 .gc-shape-hex     { clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
 .gc-shape-diamond { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
@@ -106,7 +121,7 @@
 
    Le jeu tourne en réseau local, éventuellement sans accès internet : un
    lien vers Google Fonts échouerait et l'interface retomberait sur Georgia,
-   perdant toute son identité. Les trois familles sont sous licence SIL OFL
+   perdant toute son identité. Les deux familles sont sous licence SIL OFL
    et doivent être copiées dans assets/theme/fonts/.
 
    Tant que ce n'est pas fait, les @font-face ci-dessous restent commentés
@@ -116,8 +131,10 @@
 /*
 @font-face { font-family:'Marcellus';          src:url('fonts/marcellus-regular.woff2') format('woff2');
              font-weight:400; font-display:swap; }
-@font-face { font-family:'Cormorant Garamond'; src:url('fonts/cormorant-garamond-600.woff2') format('woff2');
-             font-weight:600; font-display:swap; }
-@font-face { font-family:'Inter';              src:url('fonts/inter-variable.woff2') format('woff2-variations');
-             font-weight:100 900; font-display:swap; }
+@font-face { font-family:'Alegreya Sans';      src:url('fonts/alegreya-sans-500.woff2') format('woff2');
+             font-weight:500; font-display:swap; }
+@font-face { font-family:'Alegreya Sans';      src:url('fonts/alegreya-sans-700.woff2') format('woff2');
+             font-weight:700; font-display:swap; }
+@font-face { font-family:'Alegreya Sans';      src:url('fonts/alegreya-sans-800.woff2') format('woff2');
+             font-weight:800; font-display:swap; }
 */

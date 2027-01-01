@@ -776,6 +776,17 @@ export class GameServer {
     if (playerId === undefined) return;
 
     this.seatOf.delete(socket);
+
+    /*
+     * Une connexion qui tombe n'est pas toujours un joueur qui part.
+     *
+     * Un téléphone qui change de réseau revient avec son jeton avant que le
+     * serveur n'ait vu mourir l'ancienne connexion. Quand celle-ci tombait
+     * enfin, elle marquait absent un joueur bien présent, et ses tours
+     * étaient joués d'office sous ses yeux.
+     */
+    if ([...this.seatOf.values()].includes(playerId)) return;
+
     // Le siège est conservé : c'est le jeton qui le rendra, pas la connexion.
     this.session.disconnect(playerId);
     this.broadcastAll();

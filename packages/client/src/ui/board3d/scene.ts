@@ -10,21 +10,26 @@
  * chaque image.
  *
  * Ce que la boucle d'affichage fait, elle, à chaque image : avancer la
- * houle, faire respirer les emplacements proposés, et dessiner.
+ * houle et ce qui vit autour, et dessiner. Les ombres ne sont recalculées
+ * que lorsqu'une pièce bouge.
  */
 
 import {
-  ACESFilmicToneMapping, AdditiveBlending, AmbientLight, type BufferGeometry, CircleGeometry, Color,
+  ACESFilmicToneMapping, AdditiveBlending, AmbientLight, type BufferGeometry, Color,
   CylinderGeometry, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight,
-  type Material, Matrix4, MeshBasicMaterial, MeshStandardMaterial, PCFSoftShadowMap,
+  type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFSoftShadowMap,
   PerspectiveCamera, PlaneGeometry, Quaternion, Raycaster, Scene, SRGBColorSpace,
-  Vector2, Vector3, WebGLRenderer,
+  type Texture, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 
-import type { PublicGameView } from '@grandes-colonies/protocol';
+import { type PublicGameView, couleurDuJoueur } from '@grandes-colonies/protocol';
 
-import { Cadrage } from './camera.js';
-import { CASCADE, DUREE_CHUTE, DUREE_RECOLTE, chute, poussiere, recolte } from './chute.js';
+import { Cadrage, type Marges, SANS_MARGES } from './camera.js';
+import { Ambiance, type Cheminee } from './ambiance.js';
+import {
+  CASCADE, DUREE_CHUTE, DUREE_LUEUR, DUREE_ONDE, DUREE_POUSSIERE, chute, lueur, onde, poussiere,
+  recolte,
+} from './chute.js';
 import { Couche } from './couche.js';
 import { Des } from './des.js';
 import { azimutDepuisTorsion, ecartAngulaire, estGlissement, TORSION_MORTE } from './gestes.js';
@@ -33,26 +38,20 @@ import {
   rotationArete,
 } from './geometrie.js';
 import {
-  geoAnneau, geoAnneauAnnonce, geoCible, geoCibleArete, geoColonie, geoEcume,
-  geoFaceJeton, geoFantomeRoute, geoJeton, geoMetropole, geoMonument, geoPoussiere,
-  geoRoute, geoRouteMaritime, geoVille, geoVoleur,
+  geoAnneauAnnonce, geoCible, geoCibleArete, geoColonie, geoFaceJeton, geoJeton, geoLisere,
+  geoLueur, geoMetropole, geoMonument, geoOnde, geoPoussiere, geoRoute, geoRouteMaritime,
+  geoVille, geoVoleur,
 } from './pieces.js';
 import { creerCiel, type Ciel } from './ciel.js';
 import { baseDe, geoRelief, hauteurRelative, orientationDe, sommetDe } from './relief.js';
+import { type Reglage, faceAuLecteur, matiereCerne, matierePiece, respirer } from './matieres.js';
 import { CRETE, creerMer, type Mer } from './mer.js';
-import { graineDepuis } from './roulement.js';
-import { textureEcume, textureGel, textureJeton, texturePort, textureTerrain } from './textures.js';
-
-/** Les douze identités : mêmes couleurs que le plateau plat, à la lettre. */
-export const COULEURS_JOUEURS = [
-  '#A63A17', '#2D6E8E', '#5F7038', '#B8862B', '#7B3457', '#2E8B7A',
-  '#3B4F91', '#C4692A', '#6B3F8F', '#2F7A4A', '#7A4A2E', '#3A3A3A',
-] as const;
-
-export function couleurDe(joueur: string, ordre: readonly string[]): string {
-  const index = ordre.indexOf(joueur);
-  return COULEURS_JOUEURS[(index < 0 ? 0 : index) % COULEURS_JOUEURS.length] as string;
-}
+import { graineDepuis, mouvementReduit } from './roulement.js';
+import {
+  textureCouronne, textureEcume, textureEmplacement, textureGel, textureHalo, textureJeton, texturePort,
+  textureTerrain, textureTroncon,
+} from './textures.js';
+import { Voleurs } from './voleurs.js';
 
 /** La teinte du large : celle de la mer, pour que la brume s'y fonde. */
 const TEINTE_MER = 0x14384f;
@@ -67,6 +66,18 @@ const TEINTE_MER = 0x14384f;
  * rien, dans le code, ne relie les deux réglages.
  */
 const SURFACE = MER + CRETE;
+
+/** À quelle distance du centre de sa tuile se tient un voleur. */
+const ECART_VOLEUR = 0.62;
+
+/**
+ * Le repos d'un téléphone entre deux images, en millisecondes.
+ *
+ * Quand rien ne bouge que la houle, trente images par seconde suffisent, et
+ * c'est moitié moins de batterie sur une partie de deux heures. Dès qu'un
+ * doigt se pose ou qu'une pièce tombe, la cadence redevient celle de l'écran.
+ */
+const REPOS_LEGER = 26;
 
 export interface EtatPlateau {
   readonly view: PublicGameView;
@@ -116,36 +127,37 @@ export class ScenePlateau {
   private readonly faces = new Map<number, Couche>();
   private readonly panneaux = new Map<string, Couche>();
   private prismes!: Couche;
-  private ecume!: Couche;
   private jetons!: Couche;
-  private voleur!: Couche;
+  private voleurs!: Voleurs;
   private routes!: Couche;
   private routesMer!: Couche;
   private readonly batiments = new Map<string, Couche>();
   private poussieres!: Couche;
+  private ondes!: Couche;
+  private lueurs!: Couche;
   private annonces!: Couche;
   private gels!: Couche;
-  private anneaux!: Couche;
-  private fantomes!: Couche;
+  private marques!: Couche;
+  private couronnes!: Couche;
+  private troncons!: Couche;
+  private liseres!: Couche;
   private cibleSommets!: Couche;
   private cibleAretes!: Couche;
   private cibleHexes!: Couche;
 
-  /** Les matériaux vivent aussi longtemps que la scène : on les garde. */
-  /*
-   * Le matériau des emplacements proposés.
-   *
-   * `toneMapped: false` est ce qui compte ici. La scène passe par un
-   * rendu tonal cinématographique, qui comprime les hautes lumières pour que
-   * le soleil sur l'eau ne brûle pas — et qui délavait du même coup la seule
-   * couleur de la scène qui ne représente rien de physique. L'anneau ressort
-   * de la carte parce qu'il n'appartient pas au monde : il ne doit pas en
-   * subir l'éclairage.
-   */
-  private readonly matPulsant = new MeshBasicMaterial({
-    color: 0xffd24a, transparent: true, opacity: 0.9, depthWrite: false,
-    side: DoubleSide, toneMapped: false,
-  });
+  /** Ce que les shaders greffés partagent : le temps, et le côté d'où l'on lit. */
+  private readonly uTemps: Reglage = { value: 0 };
+  private readonly uAzimut: Reglage = { value: 0 };
+
+  /** Le joueur a demandé qu'on lui épargne les mouvements. */
+  private readonly calme = mouvementReduit();
+  private ambiance!: Ambiance;
+  private survol!: { readonly halo: Mesh; readonly lisere: Mesh; readonly pieces: ReadonlyMap<string, Mesh> };
+  /** L'emplacement désigné, sous la forme `famille:clé` ; vide s'il n'y en a pas. */
+  private designe = '';
+  /** Où est le pointeur, s'il a bougé depuis la dernière image. */
+  private aViser: { x: number; y: number } | undefined;
+  private derniereImage = 0;
   private readonly aJeter: { dispose(): void }[] = [];
 
   private cadreObserve?: ResizeObserver;
@@ -164,9 +176,12 @@ export class ScenePlateau {
   private premiere = true;
   /** Jusqu'à quel instant il reste quelque chose à animer. */
   private animerJusqua = 0;
+  /** Les terres déjà portées sur la mer, pour ne pas les y reporter à chaque message. */
+  private rivages = '';
   private cadrageSignale = false;
   private detruit = false;
 
+  private marges: Marges = SANS_MARGES;
   private etat: EtatPlateau | undefined;
   private ordre: readonly string[] = [];
   /**
@@ -201,9 +216,18 @@ export class ScenePlateau {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.leger ? 1.6 : 2));
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.1;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFSoftShadowMap;
+    /*
+     * Les ombres ne se recalculent que si quelque chose a bougé.
+     *
+     * La passe d'ombres redessinait toutes les terres, toutes les pièces et
+     * tous les jetons à chaque image d'une carte immobile — la moitié des
+     * appels de dessin de la scène, pour reproduire la même image. La houle
+     * les reçoit sans en projeter, et rien d'autre ne bouge entre deux tours.
+     */
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.setClearColor(TEINTE_MER, 1);
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -226,12 +250,14 @@ export class ScenePlateau {
     }
     this.scene.add(this.groupeStatique);
 
-    this.mer = creerMer(760, this.leger ? 96 : 168);
+    this.mer = creerMer(760, this.leger ? 96 : 168, !this.leger);
     this.mer.mesh.position.y = MER;
     this.scene.add(this.mer.mesh);
 
     this.eclairer();
     this.creerCouches();
+    this.creerSurvol();
+    this.ambiance = new Ambiance(this.scene, SURFACE, this.leger);
     this.des = new Des(this.scene);
     this.brancherGestes();
 
@@ -254,7 +280,7 @@ export class ScenePlateau {
    * faces à l'ombre de tomber au noir.
    */
   private eclairer(): void {
-    const soleil = new DirectionalLight(0xfff1d6, 2.1);
+    const soleil = new DirectionalLight(0xffdfae, 2.9);
     soleil.position.set(-26, 40, 22);
     soleil.castShadow = true;
     soleil.shadow.mapSize.set(this.leger ? 1024 : 2048, this.leger ? 1024 : 2048);
@@ -266,8 +292,8 @@ export class ScenePlateau {
 
     // Le ciel au-dessus, le sable en dessous : un dégradé plutôt qu'un
     // ambiant plat, pour que les toits restent plus clairs que les murs.
-    this.scene.add(new HemisphereLight(0xcfe4f2, 0x3b3226, 0.85));
-    this.scene.add(new AmbientLight(0xffffff, 0.18));
+    this.scene.add(new HemisphereLight(0xd6e6f0, 0x5a4026, 0.75));
+    this.scene.add(new AmbientLight(0xfff0dc, 0.16));
   }
 
   private soleil!: DirectionalLight;
@@ -310,32 +336,23 @@ export class ScenePlateau {
       { colore: true, ombrePortee: true, ombreRecue: true },
     );
 
-    const ecume = textureEcume();
-    this.ecume = this.couche(
-      geoEcume(),
-      new MeshBasicMaterial({
-        ...(ecume ? { map: ecume } : {}),
-        // Discrète : à pleine opacité, l'anneau se lisait comme un banc de
-        // brume posé sur l'eau, et deux terres voisines noyaient la mer qui
-        // les sépare. L'écume doit se deviner, pas se regarder.
-        transparent: true, depthWrite: false, opacity: 0.32,
-      }),
-      { ordreRendu: 1 },
-    );
-
     this.jetons = this.couche(
       geoJeton(),
-      new MeshStandardMaterial({ color: 0xe9dfc8, roughness: 0.8 }),
+      new MeshStandardMaterial({ color: 0xc9a877, roughness: 0.75 }),
       { ombrePortee: true, animation: recolte },
     );
 
-    // Le voleur tombe aussi : c'est le seul pion qui se déplace, et le voir
-    // atterrir dit d'un coup où il vient d'arriver.
-    this.voleur = this.couche(
-      geoVoleur(),
-      new MeshStandardMaterial({ color: 0x1c1a1c, roughness: 0.55, metalness: 0.1 }),
-      { ombrePortee: true, animation: chute },
-    );
+    /*
+     * Le voleur est cerné de clair, et lui seul.
+     *
+     * Les pièces des joueurs portent un trait de vernis sombre ; il est noir,
+     * et sur une forêt ou une tuile assombrie par sa propre présence, un
+     * trait sombre le laissait disparaître.
+     */
+    const figure = { geo: geoVoleur(), mat: new MeshStandardMaterial({ color: 0x1a1412, roughness: 0.42, metalness: 0.15 }) };
+    const silhouette = { geo: geoVoleur(0.045), mat: matiereCerne(0xf5e8cc) };
+    this.voleurs = new Voleurs(this.scene, figure.geo, figure.mat, silhouette.geo, silhouette.mat);
+    this.aJeter.push(figure.geo, figure.mat, silhouette.geo, silhouette.mat);
 
     /*
      * Tout ce qu'un joueur pose tombe du ciel.
@@ -344,22 +361,23 @@ export class ScenePlateau {
      * pièces arrivent dans le même message, et vingt-quatre chutes rigoureusement
      * synchrones se lisent comme un seul objet qui tombe.
      */
-    const chuteur = { colore: true, ombrePortee: true, animation: chute, cascade: CASCADE };
+    const cerne = matiereCerne(0x1f1410);
+    this.aJeter.push(cerne);
+    const piece = (fabriquer: (contour?: number) => BufferGeometry, rugosite?: number): Couche => {
+      const contour = fabriquer(0.032);
+      this.aJeter.push(contour);
+      return this.couche(fabriquer(), matierePiece(rugosite), {
+        colore: true, ombrePortee: true, animation: chute, cascade: CASCADE,
+        contour: { geometrie: contour, materiau: cerne },
+      });
+    };
 
-    const bois = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.04 });
-    this.routes = this.couche(geoRoute(), bois, chuteur);
-    this.routesMer = this.couche(
-      geoRouteMaritime(),
-      new MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }),
-      chuteur,
-    );
-
-    const pierre = (): MeshStandardMaterial =>
-      new MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.06 });
-    this.batiments.set('settlement', this.couche(geoColonie(), pierre(), chuteur));
-    this.batiments.set('city', this.couche(geoVille(), pierre(), chuteur));
-    this.batiments.set('metropolis', this.couche(geoMetropole(), pierre(), chuteur));
-    this.batiments.set('monument', this.couche(geoMonument(), pierre(), chuteur));
+    this.routes = piece(geoRoute, 0.6);
+    this.routesMer = piece(geoRouteMaritime, 0.7);
+    this.batiments.set('settlement', piece(geoColonie));
+    this.batiments.set('city', piece(geoVille));
+    this.batiments.set('metropolis', piece(geoMetropole));
+    this.batiments.set('monument', piece(geoMonument));
 
     this.annonces = this.couche(
       geoAnneauAnnonce(),
@@ -397,8 +415,48 @@ export class ScenePlateau {
       { colore: true, animation: poussiere, cascade: CASCADE, ordreRendu: 4 },
     );
 
-    this.anneaux = this.couche(geoAnneau(), this.matPulsant, { ordreRendu: 5 }, true);
-    this.fantomes = this.couche(geoFantomeRoute(), this.matPulsant, { ordreRendu: 5 }, true);
+    // Même procédé pour l'onde de bienvenue et la lueur des récoltes : ce qui
+    // doit s'éteindre instance par instance s'additionne à l'image.
+    const lumiere = (sommets: boolean): MeshBasicMaterial => new MeshBasicMaterial({
+      transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false,
+      side: DoubleSide, vertexColors: sommets,
+    });
+    this.ondes = this.couche(
+      geoOnde(), lumiere(false),
+      { colore: true, animation: onde, cascade: CASCADE, ordreRendu: 4 },
+    );
+    this.lueurs = this.couche(
+      geoLueur(), lumiere(true),
+      { colore: true, animation: lueur, ordreRendu: 4 },
+    );
+
+    /*
+     * Les emplacements proposés.
+     *
+     * `toneMapped: false` est ce qui compte ici. La scène passe par un rendu
+     * tonal cinématographique, qui comprime les hautes lumières pour que le
+     * soleil sur l'eau ne brûle pas — et qui délavait du même coup la seule
+     * couleur de la scène qui ne représente rien de physique. Une marque
+     * ressort de la carte parce qu'elle n'appartient pas au monde : elle ne
+     * doit pas en subir l'éclairage.
+     */
+    const marque = (texture: Texture | undefined): MeshBasicMaterial => respirer(
+      new MeshBasicMaterial({
+        ...(texture ? { map: texture } : { color: 0xffc94d }),
+        transparent: true, depthWrite: false, toneMapped: false,
+      }),
+      this.uTemps,
+    );
+    this.marques = this.couche(plaquePlate(0.25), marque(textureEmplacement()), { ordreRendu: 5 });
+    this.couronnes = this.couche(plaquePlate(0.54), marque(textureCouronne()), { ordreRendu: 5 });
+    this.troncons = this.couche(plaquePlate(0.43, 0.165), marque(textureTroncon()), { ordreRendu: 5 });
+    this.liseres = this.couche(
+      geoLisere(),
+      new MeshBasicMaterial({
+        vertexColors: true, transparent: true, depthWrite: false, toneMapped: false,
+      }),
+      { ordreRendu: 5 },
+    );
 
     // Les cibles ne sont jamais peintes : `colorWrite` coupé, elles laissent
     // passer l'image et n'existent que pour le lancer de rayon.
@@ -407,6 +465,106 @@ export class ScenePlateau {
     this.cibleSommets = this.couche(geoCible(), invisible(), { ordreRendu: 9 });
     this.cibleAretes = this.couche(geoCibleArete(), invisible(), { ordreRendu: 9 });
     this.cibleHexes = this.couche(cylindreHex(1, 0.4), invisible(), { ordreRendu: 9 });
+  }
+
+  /**
+   * Ce que le pointeur désigne, avant même qu'il appuie.
+   *
+   * Un halo sous l'emplacement, et le fantôme de la pièce qu'on y poserait :
+   * on voit ce qu'on va faire avant de le faire, et surtout *où*, entre deux
+   * arêtes voisines. Au doigt, qui ne survole rien, c'est l'appui qui le
+   * montre — juste le temps de glisser à côté si l'on s'est trompé.
+   */
+  private creerSurvol(): void {
+    const retenir = (geo: BufferGeometry, mat: Material, partage = false): Mesh => {
+      const objet = new Mesh(geo, mat);
+      objet.visible = false;
+      this.aJeter.push(geo);
+      if (!partage) this.aJeter.push(mat);
+      this.scene.add(objet);
+      return objet;
+    };
+    const image = textureHalo();
+    const halo = retenir(plaquePlate(0.62), new MeshBasicMaterial({
+      ...(image ? { map: image } : { color: 0xffc94d }),
+      transparent: true, depthWrite: false, toneMapped: false, blending: AdditiveBlending,
+    }));
+    halo.renderOrder = 5;
+    const lisere = retenir(geoLisere(), new MeshBasicMaterial({
+      color: 0xfff3d6, transparent: true, depthWrite: false, toneMapped: false,
+    }));
+    lisere.renderOrder = 6;
+
+    const fantome = new MeshStandardMaterial({
+      color: 0xd98f1c, emissive: 0x7a4a08, emissiveIntensity: 0.35, roughness: 0.6,
+      flatShading: true, transparent: true, opacity: 0.9,
+    });
+    this.aJeter.push(fantome);
+    // Cerné comme les vraies pièces : sur le halo, l'or seul s'y noyait.
+    const cerne = matiereCerne(0x1f1410);
+    this.aJeter.push(cerne);
+    const pieces = new Map<string, Mesh>();
+    for (const [nom, fabriquer] of [
+      ['colonie', geoColonie], ['ville', geoVille], ['metropole', geoMetropole],
+      ['route', geoRoute], ['radeau', geoRouteMaritime], ['voleur', geoVoleur],
+    ] as const) {
+      const objet = retenir(fabriquer(), fantome, true);
+      objet.renderOrder = 7;
+      const contour = fabriquer(0.04);
+      this.aJeter.push(contour);
+      objet.add(new Mesh(contour, cerne));
+      pieces.set(nom, objet);
+    }
+    this.survol = { halo, lisere, pieces };
+  }
+
+  /**
+   * Quel fantôme montrer sur un emplacement.
+   *
+   * La scène ne sait pas ce que le joueur s'apprête à bâtir, seulement où. La
+   * carte suffit à le deviner : sur une colonie on ne pose qu'une ville, sur
+   * une ville qu'une métropole, et un emplacement vide attend une colonie.
+   */
+  private fantomePour(famille: string, cle: string): string {
+    if (famille === 'arete') {
+      return cle.split('|').some((id) => this.terrains.has(id)) ? 'route' : 'radeau';
+    }
+    const deja = this.etat?.view.buildings.find((b) => b.vertex === cle)?.kind;
+    return deja === 'city' ? 'metropole' : deja === 'settlement' ? 'ville' : 'colonie';
+  }
+
+  private designer(famille: string, cle: string): void {
+    const designe = cle === '' ? '' : `${famille}:${cle}`;
+    if (designe === this.designe) return;
+    this.designe = designe;
+    const { halo, lisere, pieces } = this.survol;
+    halo.visible = false;
+    lisere.visible = false;
+    for (const piece of pieces.values()) piece.visible = false;
+    this.renderer.domElement.style.cursor = designe === '' ? '' : 'pointer';
+    if (designe === '') return;
+
+    const { x, z } = barycentre(cle);
+    if (famille === 'hex') {
+      lisere.position.set(x, SOL + (this.altitudes.get(cle) ?? 0) + 0.09, z);
+      lisere.visible = true;
+      const voleur = pieces.get('voleur');
+      const terrain = this.terrains.get(cle);
+      if (voleur && terrain !== undefined) {
+        voleur.position.copy(this.placeDuVoleur(cle, terrain));
+        voleur.visible = true;
+      }
+      return;
+    }
+    const haut = this.hauteurSol(cle);
+    halo.position.set(x, haut + 0.035, z);
+    halo.visible = true;
+    const nom = this.fantomePour(famille, cle);
+    const piece = pieces.get(nom);
+    if (!piece) return;
+    piece.position.set(x, nom === 'radeau' ? SURFACE + 0.07 : haut + (nom === 'route' ? 0.06 : 0), z);
+    piece.rotation.y = famille === 'arete' ? rotationArete(cle) : 0;
+    piece.visible = true;
   }
 
   // ── mise à jour depuis la vue ────────────────────────────────────────
@@ -419,11 +577,21 @@ export class ScenePlateau {
     this.ordre = etat.view.players.map((p) => p.id);
 
     const idsHexes = etat.view.hexes.map((h) => h.id);
+    const terres = [...this.terresDe(etat.view)];
     if (premiere) {
-      const emprise = bornes(idsHexes);
       this.poserLeLarge(new Set(idsHexes));
-      this.scene.fog = new Fog(TEINTE_MER, emprise.rayon * 1.7, emprise.rayon * 5.2);
+      this.scene.fog = new Fog(TEINTE_MER, 60, 160);
       this.cadrerTout(etat.view);
+    }
+    // Une île qu'on découvre en cours de partie a droit à ses hauts-fonds,
+    // et oblige les voiliers à faire le tour.
+    const rivages = terres.join(';');
+    if (rivages !== this.rivages) {
+      this.rivages = rivages;
+      const centres = terres.map(centreHex);
+      this.mer.border(centres);
+      this.ambiance.situer(centres);
+      const emprise = bornes(terres.length > 0 ? terres : idsHexes);
       this.reglerOmbres(emprise.centreX, emprise.centreZ, emprise.rayon);
     }
 
@@ -436,8 +604,15 @@ export class ScenePlateau {
     this.poserPropositions(etat);
     this.poserPoussieres();
 
-    // À partir d'ici, tout ce qui apparaît est réellement neuf et doit tomber.
-    this.premiere = false;
+    // Ce qu'on désignait n'est peut-être plus proposé.
+    this.designer('', '');
+    this.renderer.shadowMap.needsUpdate = true;
+    /*
+     * À partir d'ici, tout ce qui apparaît est réellement neuf et doit tomber
+     * — sauf pour qui a demandé qu'on ne bouge pas : ses pièces sont posées
+     * d'emblée, et seul le journal les annonce.
+     */
+    this.premiere = this.calme;
   }
 
   /**
@@ -466,14 +641,22 @@ export class ScenePlateau {
     return (performance.now() - this.debut) / 1000;
   }
 
+  /** Prolonge l'animation jusqu'à un instant, sans jamais l'écourter. */
+  private animerPendant(duree: number): void {
+    this.animerJusqua = Math.max(this.animerJusqua, this.horloge() + duree + 0.1);
+  }
+
   /** Les couches dont les pièces tombent. */
   private couchesQuiTombent(): Couche[] {
-    return [this.routes, this.routesMer, this.voleur, ...this.batiments.values()];
+    return [this.routes, this.routesMer, ...this.batiments.values()];
   }
 
   /** Tout ce qui peut bouger sans que la vue change. */
   private couchesAnimees(): Couche[] {
-    return [...this.couchesQuiTombent(), this.poussieres, this.jetons, ...this.faces.values()];
+    return [
+      ...this.couchesQuiTombent(), this.poussieres, this.ondes, this.lueurs, this.jetons,
+      ...this.faces.values(),
+    ];
   }
 
   /**
@@ -488,10 +671,14 @@ export class ScenePlateau {
     if (this.detruit) return;
     const maintenant = this.horloge();
     for (const hex of hexes) {
+      // La lueur reste, même quand le saut est refusé : elle ne se déplace
+      // pas, et elle est alors seule à dire d'où viennent les cartes.
+      this.lueurs.raviver(hex, maintenant);
+      if (this.calme) continue;
       this.jetons.raviver(hex, maintenant);
       for (const face of this.faces.values()) face.raviver(hex, maintenant);
     }
-    this.animerJusqua = Math.max(this.animerJusqua, maintenant + DUREE_RECOLTE + 0.05);
+    this.animerPendant(DUREE_LUEUR);
   }
 
   /**
@@ -601,17 +788,25 @@ export class ScenePlateau {
    */
   private poserPoussieres(): void {
     this.poussieres.reinitialiser(this.poseA, this.premiere);
+    this.ondes.reinitialiser(this.poseA, this.premiere);
 
     let nombre = 0;
     const m = new Matrix4();
     for (const couche of this.couchesQuiTombent()) {
-      for (const cle of couche.posesRecentes()) {
+      for (const cle of couche.posesRecentes(DUREE_ONDE + 1)) {
         const { x, z } = barycentre(cle);
-        this.poussieres.ajouter(cle, m.makeTranslation(x, this.hauteurSol(cle) + 0.02, z), '#ffe9c4');
+        const haut = Math.max(this.hauteurSol(cle), SURFACE);
+        m.makeTranslation(x, haut + 0.02, z);
+        this.poussieres.ajouter(cle, m, '#ffe9c4');
+        // Éclaircie : l'onde s'ajoute à l'image, et le brun d'un joueur
+        // ajouté à un champ de blé n'y laisserait aucune trace.
+        const teinte = new Color(couche.couleurDe(cle) ?? '#ffffff').lerp(BLANC, 0.12);
+        this.ondes.ajouter(cle, m, `#${teinte.getHexString()}`);
         nombre++;
       }
     }
     this.poussieres.finir();
+    this.ondes.finir();
 
     /*
      * Jusqu'à quand il faudra animer.
@@ -619,10 +814,12 @@ export class ScenePlateau {
      * Sans cette borne, la boucle réécrirait deux cents matrices à chaque
      * image pour l'éternité. Avec elle, l'animation coûte ce qu'elle dure :
      * une seconde après la dernière pose, la scène redevient une scène
-     * immobile qu'on se contente de dessiner.
+     * immobile qu'on se contente de dessiner. Elle se repousse et ne se
+     * réécrit pas : une route posée pendant que les jetons sautent ne doit
+     * pas les figer en l'air.
      */
     if (!this.premiere && nombre > 0) {
-      this.animerJusqua = this.poseA + DUREE_CHUTE + CASCADE * nombre + 0.1;
+      this.animerPendant(Math.max(DUREE_CHUTE, DUREE_POUSSIERE, DUREE_ONDE) + CASCADE * nombre);
     }
   }
 
@@ -716,6 +913,7 @@ export class ScenePlateau {
       ? { x: somme.x / points.length, z: somme.z / points.length }
       : { x: emprise.centreX, z: emprise.centreZ };
 
+    this.cadrage.reserver(this.marges, this.hote.clientWidth, this.hote.clientHeight);
     this.cadrage.cadrer(points, centre, emprise.rayon, this.camera);
   }
 
@@ -742,7 +940,7 @@ export class ScenePlateau {
    */
   private poserLeLarge(ids: ReadonlySet<string>): void {
     const geo = cylindreHex(0.985, EPAISSEUR * 0.8);
-    const mat = new MeshStandardMaterial({ color: 0x2f3f42, roughness: 1, metalness: 0 });
+    const mat = new MeshStandardMaterial({ color: 0x58767c, roughness: 1, metalness: 0 });
     const couche = new Couche(this.groupeStatique, geo, mat, { ombreRecue: true });
     this.aJeter.push(geo, mat);
     const m = new Matrix4();
@@ -768,11 +966,10 @@ export class ScenePlateau {
 
   private poserTerres(etat: EtatPlateau): void {
     const cibles = new Set(etat.robberTargets);
-    const terres = new Set(etat.view.hexes.filter((h) => h.terrain !== 'sea').map((h) => h.id));
+    const voleurs = new Map<string, Vector3>();
 
     this.prismes.reinitialiser(this.poseA, this.premiere);
-    this.ecume.reinitialiser(this.poseA, this.premiere);
-    this.voleur.reinitialiser(this.poseA, this.premiere);
+    this.liseres.reinitialiser(this.poseA, this.premiere);
     this.cibleHexes.reinitialiser(this.poseA, this.premiere);
     for (const c of this.dessus.values()) c.reinitialiser(this.poseA, this.premiere);
 
@@ -798,7 +995,9 @@ export class ScenePlateau {
         // Une tuile bloquée s'assombrit. C'est la seule information de la
         // carte qui change en cours de partie sans rien déplacer, et il faut
         // qu'elle se voie sans lire le pion.
-        const teinte = hex.blocked ? '#6d6257' : cibles.has(hex.id) ? '#ffd9a8' : '#ffffff';
+        // Celles où il peut aller gardent leurs couleurs : on le place selon ce
+        // qu'elles produisent, et c'est leur liseré qui les propose.
+        const teinte = hex.blocked ? '#6d6257' : '#ffffff';
 
         /*
          * La falaise s'étire vers le haut, pas vers le bas.
@@ -821,21 +1020,8 @@ export class ScenePlateau {
           teinte,
         );
 
-        if (estCotier(hex.id, terres)) {
-          this.ecume.ajouter(hex.id, m.makeTranslation(x, SURFACE + 0.012, z));
-        }
         if (hex.blocked) {
-          /*
-           * Le voleur se tient à côté du jeton, sur la pente.
-           *
-           * À l'altitude du sommet il aurait flotté au-dessus du versant
-           * d'une montagne ; au centre, il aurait disputé sa place au jeton.
-           */
-          const ECART = 0.3;
-          this.voleur.ajouter(
-            hex.id,
-            m.makeTranslation(x, SOL + hauteurRelative(hex.terrain, ECART / 0.955), z + ECART),
-          );
+          voleurs.set(hex.id, this.placeDuVoleur(hex.id, hex.terrain));
         }
       }
 
@@ -845,12 +1031,13 @@ export class ScenePlateau {
         // Le volume de visée enveloppe tout le relief de la tuile : viser un
         // sommet de montagne ne doit pas demander de viser à côté.
         this.cibleHexes.ajouter(hex.id, m.makeScale(1, 3, 1).setPosition(x, SOL + base, z));
+        this.liseres.ajouter(hex.id, m.makeTranslation(x, SOL + base + 0.07, z));
       }
     }
 
     this.prismes.finir();
-    this.ecume.finir();
-    this.voleur.finir();
+    this.liseres.finir();
+    this.voleurs.placer(voleurs, this.poseA, this.premiere);
     this.cibleHexes.finir();
     for (const c of this.dessus.values()) c.finir();
   }
@@ -872,9 +1059,29 @@ export class ScenePlateau {
     return couche;
   }
 
+  /**
+   * Le voleur se tient à la droite du jeton, sur la pente.
+   *
+   * À droite pour qui regarde : devant, il cachait le nombre qu'il bloque, et
+   * derrière, c'est le jeton qui le cachait. À l'altitude du sommet il aurait
+   * flotté au-dessus du versant d'une montagne.
+   */
+  private placeDuVoleur(id: string, terrain: string): Vector3 {
+    const { x, z } = centreHex(id);
+    const azimut = this.cadrage.azimutDeLecture;
+    return new Vector3(
+      x + Math.cos(azimut) * ECART_VOLEUR,
+      SOL + hauteurRelative(terrain, ECART_VOLEUR / 0.955),
+      z - Math.sin(azimut) * ECART_VOLEUR,
+    );
+  }
+
   private poserJetons(etat: EtatPlateau): void {
     this.jetons.reinitialiser(this.poseA, this.premiere);
     for (const c of this.faces.values()) c.reinitialiser(this.poseA, this.premiere);
+    // Toujours « déjà là » : une lueur ne s'allume qu'à la demande, jamais
+    // parce que sa tuile vient d'apparaître.
+    this.lueurs.reinitialiser(this.poseA, true);
 
     const m = new Matrix4();
     for (const hex of etat.view.hexes) {
@@ -885,9 +1092,13 @@ export class ScenePlateau {
       const haut = SOL + this.sommetHex(hex.id);
       this.jetons.ajouter(hex.id, m.makeTranslation(x, haut + 0.038, z));
       this.faceJeton(hex.token).ajouter(hex.id, m.makeTranslation(x, haut + 0.078, z));
+      this.lueurs.ajouter(
+        hex.id, m.makeTranslation(x, SOL + (this.altitudes.get(hex.id) ?? 0), z), '#c08a3c',
+      );
     }
 
     this.jetons.finir();
+    this.lueurs.finir();
     for (const c of this.faces.values()) c.finir();
   }
 
@@ -905,10 +1116,12 @@ export class ScenePlateau {
     const texture = textureJeton(valeur);
     const couche = this.couche(
       geoFaceJeton(),
-      new MeshBasicMaterial({
+      // Hors du rendu tonal, comme les marques : il délavait le rouge du 6 et
+      // du 8, qui n'est pas une couleur mais une consigne.
+      faceAuLecteur(new MeshBasicMaterial({
         ...(texture ? { map: texture } : {}),
-        transparent: true, depthWrite: false,
-      }),
+        transparent: true, depthWrite: false, toneMapped: false,
+      }), this.uAzimut),
       // Le nombre suit son disque : même clé, même animation, donc les deux
       // sautent ensemble sans qu'aucune horloge n'ait à être accordée.
       { ordreRendu: 2, animation: recolte },
@@ -933,7 +1146,7 @@ export class ScenePlateau {
           z,
           rotationArete(route.edge),
         ),
-        couleurDe(route.owner, this.ordre),
+        couleurDuJoueur(route.owner, this.ordre),
       );
     }
 
@@ -952,11 +1165,21 @@ export class ScenePlateau {
       couche.ajouter(
         batiment.vertex,
         m.makeTranslation(x, this.hauteurSol(batiment.vertex), z),
-        couleurDe(batiment.owner, this.ordre),
+        couleurDuJoueur(batiment.owner, this.ordre),
       );
     }
 
     for (const c of this.batiments.values()) c.finir();
+
+    // Il y a du monde dans les villes : leurs cheminées fument. Une colonie
+    // n'en a pas — c'est aussi une façon de les distinguer de loin.
+    const cheminees: Cheminee[] = [];
+    for (const { vertex, kind } of etat.view.buildings) {
+      if (kind !== 'city' && kind !== 'metropolis') continue;
+      const { x, z } = barycentre(vertex);
+      cheminees.push({ x, y: this.hauteurSol(vertex) + (kind === 'city' ? 0.72 : 0.84), z });
+    }
+    this.ambiance.enfumer(this.calme ? [] : cheminees);
   }
 
   /**
@@ -985,11 +1208,11 @@ export class ScenePlateau {
     if (connue) return connue;
     const texture = texturePort(kind);
     const couche = this.couche(
-      plaquePlate(0.40),
-      new MeshBasicMaterial({
+      plaquePlate(0.52),
+      faceAuLecteur(new MeshBasicMaterial({
         ...(texture ? { map: texture } : {}),
         transparent: true, depthWrite: false,
-      }),
+      }), this.uAzimut),
       { ordreRendu: 2 },
     );
     this.panneaux.set(kind, couche);
@@ -1010,7 +1233,7 @@ export class ScenePlateau {
       this.annonces.ajouter(
         intent.id,
         m.makeTranslation(x, this.hauteurSol(intent.location.slice(2)) + 0.06, z),
-        contestees.has(intent.location) ? '#E4432B' : couleurDe(intent.player, this.ordre),
+        contestees.has(intent.location) ? '#E4432B' : couleurDuJoueur(intent.player, this.ordre),
       );
     }
 
@@ -1031,16 +1254,27 @@ export class ScenePlateau {
    * avoir pour ne pas masquer la carte, la cible fait la taille d'un pouce.
    */
   private poserPropositions(etat: EtatPlateau): void {
-    this.anneaux.reinitialiser(this.poseA, this.premiere);
-    this.fantomes.reinitialiser(this.poseA, this.premiere);
+    this.marques.reinitialiser(this.poseA, this.premiere);
+    this.couronnes.reinitialiser(this.poseA, this.premiere);
+    this.troncons.reinitialiser(this.poseA, this.premiere);
     this.cibleSommets.reinitialiser(this.poseA, this.premiere);
     this.cibleAretes.reinitialiser(this.poseA, this.premiere);
 
+    const occupes = new Set(etat.view.buildings.map((b) => b.vertex));
     const m = new Matrix4();
     for (const sommet of etat.highlightVertices) {
       const { x, z } = barycentre(sommet);
       const haut = this.hauteurSol(sommet);
-      this.anneaux.ajouter(sommet, m.makeTranslation(x, haut + 0.03, z));
+      /*
+       * Plus large que le bâtiment qu'elle entoure.
+       *
+       * Un emplacement de ville se propose sur une colonie déjà bâtie : une
+       * marque serrée passait sous l'avancée du toit et disparaissait
+       * entièrement. Le joueur lisait « 2 emplacements » dans la barre
+       * d'actions sans en voir un seul sur la carte.
+       */
+      const couche = occupes.has(sommet) ? this.couronnes : this.marques;
+      couche.ajouter(sommet, m.makeTranslation(x, haut + 0.03, z));
       this.cibleSommets.ajouter(sommet, m.makeTranslation(x, haut + 0.1, z));
     }
 
@@ -1048,12 +1282,13 @@ export class ScenePlateau {
       const { x, z } = barycentre(arete);
       const angle = rotationArete(arete);
       const haut = this.hauteurSol(arete);
-      this.fantomes.ajouter(arete, pose(x, haut + 0.05, z, angle));
+      this.troncons.ajouter(arete, pose(x, haut + 0.05, z, angle));
       this.cibleAretes.ajouter(arete, pose(x, haut + 0.1, z, angle));
     }
 
-    this.anneaux.finir();
-    this.fantomes.finir();
+    this.marques.finir();
+    this.couronnes.finir();
+    this.troncons.finir();
     this.cibleSommets.finir();
     this.cibleAretes.finir();
   }
@@ -1104,11 +1339,17 @@ export class ScenePlateau {
       // réellement posés à ce moment-là.
       this.paire = null;
       toile.setPointerCapture(e.pointerId);
+      if (e.pointerType !== 'mouse') this.aViser = this.pointeurs.size === 1 ? point : undefined;
     });
 
     toile.addEventListener('pointermove', (e) => {
       const avant = this.pointeurs.get(e.pointerId);
-      if (!avant) return;
+      if (!avant) {
+        // Aucun bouton n'est enfoncé : le pointeur survole. On retient où, et
+        // la boucle visera une fois par image — une souris en rapporte dix.
+        this.aViser = { x: e.clientX, y: e.clientY };
+        return;
+      }
       const apres = { x: e.clientX, y: e.clientY };
       this.pointeurs.set(e.pointerId, apres);
 
@@ -1159,8 +1400,10 @@ export class ScenePlateau {
       const origine = this.origines.get(e.pointerId);
       if (!this.glisse && origine && estGlissement(origine, apres, e.pointerType)) {
         this.glisse = true;
+        this.designer('', '');
       }
       if (!this.glisse) return;
+      this.aViser = undefined;
 
       const dx = apres.x - avant.x;
       const dy = apres.y - avant.y;
@@ -1180,10 +1423,19 @@ export class ScenePlateau {
       this.paire = null;
       this.ecart = 0;
       if (this.pointeurs.size >= 1) return;
-      if (!this.glisse) this.viser(e.clientX, e.clientY);
+      if (!this.glisse && e.type !== 'pointercancel') this.viser(e.clientX, e.clientY);
       this.glisse = false;
       this.orbite = false;
+      // Le doigt est parti, il ne désigne plus rien.
+      if (e.pointerType !== 'mouse') {
+        this.aViser = undefined;
+        this.designer('', '');
+      }
     };
+    toile.addEventListener('pointerleave', () => {
+      this.aViser = undefined;
+      this.designer('', '');
+    });
     toile.addEventListener('pointerup', relacher);
     toile.addEventListener('pointercancel', relacher);
     toile.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1212,6 +1464,13 @@ export class ScenePlateau {
    * qu'en dernier, quand le voleur cherche où se poser.
    */
   private viser(clientX: number, clientY: number): void {
+    const touche = this.sous(clientX, clientY);
+    if (touche) touche.rappel(touche.cle);
+  }
+
+  private sous(
+    clientX: number, clientY: number,
+  ): { famille: string; cle: string; rappel: (cle: string) => void } | undefined {
     const cadre = this.renderer.domElement.getBoundingClientRect();
     this.pointeur.set(
       ((clientX - cadre.left) / cadre.width) * 2 - 1,
@@ -1219,18 +1478,19 @@ export class ScenePlateau {
     );
     this.rayon.setFromCamera(this.pointeur, this.camera);
 
-    const ordre: readonly [Couche, ((cle: string) => void) | undefined][] = [
-      [this.cibleSommets, this.rappels.onVertexClick],
-      [this.cibleAretes, this.rappels.onEdgeClick],
-      [this.cibleHexes, this.rappels.onHexClick],
+    const ordre: readonly [string, Couche, ((cle: string) => void) | undefined][] = [
+      ['sommet', this.cibleSommets, this.rappels.onVertexClick],
+      ['arete', this.cibleAretes, this.rappels.onEdgeClick],
+      ['hex', this.cibleHexes, this.rappels.onHexClick],
     ];
 
-    for (const [couche, rappel] of ordre) {
+    for (const [famille, couche, rappel] of ordre) {
       if (couche.vide || !rappel) continue;
       const touches = this.rayon.intersectObject(couche.mesh, false);
       const cle = couche.cleDe(touches[0]?.instanceId);
-      if (cle !== undefined) { rappel(cle); return; }
+      if (cle !== undefined) return { famille, cle, rappel };
     }
+    return undefined;
   }
 
   // ── boucle ───────────────────────────────────────────────────────────
@@ -1239,38 +1499,76 @@ export class ScenePlateau {
     if (this.detruit) return;
     this.image = requestAnimationFrame(this.boucle);
 
-    const temps = (performance.now() - this.debut) / 1000;
-    this.mer.animer(temps);
+    const temps = this.horloge();
+    const pieces = temps < this.animerJusqua;
+    const lancer = temps < this.des.finDuJet;
+    const glisse = this.cadrage.animer(temps);
 
-    /*
-     * Les emplacements proposés respirent.
-     *
-     * Un anneau fixe se confond avec un motif de la tuile ; un anneau qui
-     * pulse est la seule chose qui bouge sur une carte immobile, et l'œil y
-     * va tout seul. C'est ce qui remplace le survol, dont un téléphone ne
-     * dispose pas.
-     */
-    this.matPulsant.opacity = 0.62 + 0.36 * (0.5 + 0.5 * Math.sin(temps * 3.2));
+    if (this.leger && !pieces && !lancer && !glisse && this.pointeurs.size === 0) {
+      const maintenant = performance.now();
+      if (maintenant - this.derniereImage < REPOS_LEGER) return;
+      this.derniereImage = maintenant;
+    }
+
+    // Le décor s'arrête pour qui l'a demandé : la houle se fige, les bateaux
+    // mouillent, et les marques cessent de respirer. Rien de ce qui informe
+    // ne passe par là.
+    if (!this.calme || this.uTemps.value === 0) {
+      const t = this.calme ? 0.001 : temps;
+      this.uTemps.value = t;
+      this.mer.animer(t);
+      this.ambiance.animer(t, this.renderer.domElement.height);
+    }
 
     // Les chutes en cours, s'il y en a. La borne évite de réécrire deux cents
     // matrices à chaque image d'une partie où personne ne construit.
-    if (temps < this.animerJusqua) {
-      for (const couche of this.couchesAnimees()) couche.animer(temps);
-    }
+    if (pieces) for (const couche of this.couchesAnimees()) couche.animer(temps);
+    this.lueurs.mesh.visible = pieces;
+    const bond = this.voleurs.animer(temps);
 
     /*
      * Les dés, hors de cette borne.
      *
-     * Elle est réécrite — et non repoussée — à chaque pose de pièce : une
-     * construction annoncée pendant que les dés roulent les figerait en
-     * l'air. Deux maillages qui s'interrogent à chaque image ne coûtent rien,
-     * et le module se tait de lui-même entre deux lancers.
+     * Deux maillages qui s'interrogent à chaque image ne coûtent rien, et le
+     * module se tait de lui-même entre deux lancers.
      */
     this.des.animer(temps, this.camera);
 
     this.cadrage.appliquer(this.camera);
+    this.uAzimut.value = this.cadrage.azimutCourant;
+    this.embrumer();
+    if (this.aViser) {
+      const touche = this.sous(this.aViser.x, this.aViser.y);
+      this.designer(touche?.famille ?? '', touche?.cle ?? '');
+      this.aViser = undefined;
+    }
+
+    // Une image de plus après le dernier mouvement : sans elle, l'ombre d'une
+    // pièce resterait figée un cheveu au-dessus de sa place.
+    const bouge = pieces || lancer || bond;
+    if (bouge || this.bougeait) this.renderer.shadowMap.needsUpdate = true;
+    this.bougeait = bouge;
+
     this.renderer.render(this.scene, this.camera);
   };
+
+  /** Quelque chose projetait-il une ombre mouvante à l'image précédente ? */
+  private bougeait = true;
+
+  /**
+   * La brume commence derrière le plateau, d'où qu'on le regarde.
+   *
+   * Elle se mesurait sur le rayon de la carte. Un écran étroit ou très
+   * encombré oblige la caméra à reculer, et elle entrait alors dans sa propre
+   * brume : l'archipel se voilait au moment où il était déjà le plus petit.
+   */
+  private embrumer(): void {
+    const brume = this.scene.fog;
+    if (!(brume instanceof Fog)) return;
+    const recul = this.cadrage.eloignement;
+    brume.near = recul * 1.45;
+    brume.far = recul * 1.45 + 75;
+  }
 
   private redimensionner(): void {
     const largeur = this.hote.clientWidth;
@@ -1284,10 +1582,34 @@ export class ScenePlateau {
     if (this.etat && !this.cadrage.deplace) this.cadrerTout(this.etat.view);
   }
 
+  /**
+   * Déclare ce que l'interface recouvre.
+   *
+   * Un panneau qui s'ouvre pousse l'archipel dans ce qui reste, en douceur.
+   * Mais seulement si le joueur n'a pas choisi lui-même son point de vue :
+   * quelqu'un qui s'est approché d'un carrefour pour y bâtir ne doit pas en
+   * être arraché parce qu'il ouvre le marché. Le nouveau cadrage l'attendra
+   * derrière « Tout voir ».
+   */
+  reglerMarges(marges: Marges): void {
+    const { haut, droite, bas, gauche } = this.marges;
+    if (marges.haut === haut && marges.droite === droite
+      && marges.bas === bas && marges.gauche === gauche) return;
+    this.marges = marges;
+    if (this.etat && !this.cadrage.deplace) this.glisserVersLePlan();
+  }
+
   recentrer(): void {
-    if (this.etat) this.cadrerTout(this.etat.view);
-    this.cadrage.recentrer();
+    this.glisserVersLePlan();
     this.signalerCadrage();
+  }
+
+  /** Rejoint le cadrage d'ensemble, en glissant si le mouvement est permis. */
+  private glisserVersLePlan(): void {
+    if (!this.etat) return;
+    const depart = this.cadrage.pointDeVue;
+    this.cadrerTout(this.etat.view);
+    if (!mouvementReduit()) this.cadrage.glisserDepuis(depart);
   }
 
   /**
@@ -1308,9 +1630,9 @@ export class ScenePlateau {
     this.cadreObserve?.disconnect();
     this.mer.detruire();
     this.ciel?.detruire();
+    this.ambiance.detruire();
     this.des.detruire();
     for (const objet of this.aJeter) objet.dispose();
-    this.matPulsant.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -1331,9 +1653,9 @@ function cylindreHex(rayon: number, hauteur: number): BufferGeometry {
   return new CylinderGeometry(rayon, rayon, hauteur, 6);
 }
 
-/** Une plaque carrée posée à plat, pour tout ce qui s'imprime au sol. */
-function plaquePlate(demiCote: number): BufferGeometry {
-  const geo = new PlaneGeometry(demiCote * 2, demiCote * 2);
+/** Une plaque posée à plat, carrée sauf avis contraire, pour tout ce qui s'imprime au sol. */
+function plaquePlate(demiCote: number, demiLarge = demiCote): BufferGeometry {
+  const geo = new PlaneGeometry(demiCote * 2, demiLarge * 2);
   geo.rotateX(-Math.PI / 2);
   return geo;
 }
@@ -1347,11 +1669,4 @@ function pose(x: number, y: number, z: number, angle: number): Matrix4 {
   return new Matrix4().compose(_pos.set(x, y, z), _q.setFromAxisAngle(_axe, angle), _un);
 }
 
-/** Une terre est côtière si l'un de ses six voisins n'est pas une terre. */
-const VOISINS: readonly (readonly [number, number])[] = [
-  [1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1],
-];
-function estCotier(id: string, terres: ReadonlySet<string>): boolean {
-  const [q, r] = id.split(',').map(Number);
-  return VOISINS.some(([dq, dr]) => !terres.has(`${(q ?? 0) + dq},${(r ?? 0) + dr}`));
-}
+const BLANC = new Color(0xffffff);

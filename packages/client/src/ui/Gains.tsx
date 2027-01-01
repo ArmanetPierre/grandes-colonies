@@ -20,6 +20,7 @@
 
 import { useEffect, useState } from 'react';
 
+import { IMAGE_RESSOURCE } from './MainCartes.js';
 import { ResourceIcon, type ResourceName } from './ResourceIcon.js';
 
 /** Durée d'un vol, en millisecondes. Doit suivre `--gc-vol` dans la feuille. */
@@ -111,9 +112,11 @@ export function Gains({ vols }: { vols: readonly Vol[] }) {
             ['--gc-dx' as string]: `${vol.arrivee.x - vol.depart.x}px`,
             ['--gc-dy' as string]: `${vol.arrivee.y - vol.depart.y}px`,
             animationDelay: `${vol.retard}ms`,
+            // La même carte que celle de la pile : ce qui part est ce qui arrive.
+            backgroundImage: `url(${IMAGE_RESSOURCE[vol.resource]})`,
           }}
         >
-          <ResourceIcon resource={vol.resource} />
+          <span className="gc-vol-pied"><ResourceIcon resource={vol.resource} size={18} /></span>
         </span>
       ))}
     </div>

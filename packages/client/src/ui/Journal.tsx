@@ -12,19 +12,40 @@
 
 import type { PublicGameView, WireEvent } from '@grandes-colonies/protocol';
 
-import { colorOf } from './Board.jsx';
+import { Blason } from './Blason.jsx';
 import { CARD_LABELS } from './DevCards.jsx';
+import { nomCourt } from './noms.js';
 
 const RESOURCE_LABELS: Record<string, string> = {
   wood: 'bois', brick: 'brique', wool: 'laine',
   grain: 'blé', ore: 'minerai', gold: 'or', fish: 'poisson',
 };
 
+/** Le nom avec son article : « le brique se raréfie » ne se dit pas. */
+const AVEC_ARTICLE: Record<string, string> = {
+  wood: 'le bois', brick: 'la brique', wool: 'la laine',
+  grain: 'le blé', ore: 'le minerai', gold: 'l’or', fish: 'le poisson',
+};
+
+/**
+ * Ce qui distingue une ligne des autres.
+ *
+ * `fort` pour ce qui change le classement, `sept` pour le lancer qui fait
+ * mal, `cycle` pour le séparateur. Le reste n'a pas de marque : si tout
+ * ressort, rien ne ressort.
+ */
+export type Marque = 'fort' | 'sept' | 'cycle';
+
 /** Une entrée du journal : qui, et quoi. */
 export interface Entry {
   readonly player: string | undefined;
   readonly text: string;
+  readonly marque?: Marque;
+  /** Numéro d'arrivée : sans lui, rien ne dit quelle ligne est nouvelle. */
+  readonly id?: number;
 }
+
+let compteur = 0;
 
 const resourceName = (r: string): string => RESOURCE_LABELS[r] ?? r;
 
@@ -36,22 +57,32 @@ const resourceName = (r: string): string => RESOURCE_LABELS[r] ?? r;
  * que noyer les trois lignes qui comptent.
  */
 export function describe(event: WireEvent): Entry | undefined {
+  const entree = raconter(event);
+  return entree && { ...entree, id: compteur++ };
+}
+
+function raconter(event: WireEvent): Entry | undefined {
   switch (event.type) {
     case 'DiceRolled':
-      return { player: event.player, text: `lance ${event.a} + ${event.b} = ${event.total}` };
+      return {
+        player: event.player,
+        text: event.total === 7 ? `lance ${event.a} + ${event.b}, c’est un 7` : `lance ${event.a} + ${event.b} = ${event.total}`,
+        ...(event.total === 7 ? { marque: 'sept' as const } : {}),
+      };
     case 'SettlementPlaced':
       return { player: event.player, text: 'fonde une colonie' };
     case 'CityBuilt':
-      return { player: event.player, text: 'élève une cité' };
+      return { player: event.player, text: 'élève une ville' };
     case 'MetropolisBuilt':
       return {
         player: event.player,
         text: event.remaining > 0
-          ? `bâtit une métropole — il en reste ${event.remaining}`
+          ? `bâtit une métropole, il en reste ${event.remaining}`
           : 'bâtit la dernière métropole',
+        marque: 'fort',
       };
     case 'MonumentRaised':
-      return { player: event.player, text: 'élève son monument' };
+      return { player: event.player, text: 'élève son monument', marque: 'fort' };
     case 'RoadPlaced':
       return { player: event.player, text: 'trace une route' };
     case 'MaritimeRoutePlaced':
@@ -74,7 +105,7 @@ export function describe(event: WireEvent): Entry | undefined {
         player: event.player,
         text: total > 0
           ? `rafle ${total} ${resourceName(event.resource)}`
-          : `réclame ${resourceName(event.resource)} — personne n'en avait`,
+          : `réclame ${resourceName(event.resource)}, personne n’en avait`,
       };
     }
     case 'TradeAccepted':
@@ -100,8 +131,8 @@ export function describe(event: WireEvent): Entry | undefined {
       return {
         player: undefined,
         text: event.to > event.from
-          ? `le ${resourceName(event.resource)} se déprécie : ${event.to} contre 1`
-          : `le ${resourceName(event.resource)} se raréfie : ${event.to} contre 1`,
+          ? `${AVEC_ARTICLE[event.resource] ?? event.resource} se déprécie : ${event.to} contre 1`
+          : `${AVEC_ARTICLE[event.resource] ?? event.resource} se raréfie : ${event.to} contre 1`,
       };
     case 'TitleChanged':
       if (event.to === undefined) return undefined;
@@ -110,11 +141,12 @@ export function describe(event: WireEvent): Entry | undefined {
         text: event.title === 'longestRoute'
           ? 'prend le plus long réseau'
           : 'prend la plus grande puissance militaire',
+        marque: 'fort',
       };
     case 'CycleEnded':
-      return { player: undefined, text: `— fin du cycle ${event.cycle} —` };
+      return { player: undefined, text: `fin du cycle ${event.cycle}`, marque: 'cycle' };
     case 'GameWon':
-      return { player: event.player, text: `l'emporte avec ${event.points} points` };
+      return { player: event.player, text: `l’emporte avec ${event.points} points`, marque: 'fort' };
     default:
       return undefined;
   }
@@ -127,11 +159,11 @@ export interface JournalProps {
 
 export function Journal({ view, entries }: JournalProps) {
   const order = view.players.map((p) => p.id);
-  const nameOf = (id: string): string => view.players.find((p) => p.id === id)?.name ?? id;
+  const nameOf = (id: string): string => nomCourt(view.players.find((p) => p.id === id)?.name ?? id).nom;
 
   return (
     <div className="gc-journal">
-      <div className="gc-journal-head">Journal</div>
+      <h2 className="gc-journal-head gc-titre">Journal</h2>
       {/* Le vide se dit : disparaître décalerait tout ce qui suit. */}
       {entries.length === 0 && (
         <p className="gc-journal-idle">Rien ne s'est encore produit.</p>
@@ -139,11 +171,14 @@ export function Journal({ view, entries }: JournalProps) {
       <ol className="gc-journal-list">
         {/* Le plus récent en tête : c'est ce qu'on vient de manquer. */}
         {entries.map((entry, index) => (
-          <li key={`${entries.length - index}`} className="gc-journal-entry">
-            {entry.player !== undefined && (
-              <span className="gc-chip" style={{ background: colorOf(entry.player, order) }} />
-            )}
-            {entry.player !== undefined && <strong>{nameOf(entry.player)}</strong>} {entry.text}
+          <li
+            key={entry.id ?? `rang-${entries.length - index}`}
+            className={`gc-journal-entry${entry.marque ? ` is-${entry.marque}` : ''}`}
+          >
+            {entry.player !== undefined && <Blason joueur={entry.player} ordre={order} taille={20} />}
+            <span>
+              {entry.player !== undefined && <strong>{nameOf(entry.player)}</strong>} {entry.text}
+            </span>
           </li>
         ))}
       </ol>

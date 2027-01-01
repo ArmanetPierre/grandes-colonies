@@ -40,12 +40,23 @@ function enTexture(toile: HTMLCanvasElement): CanvasTexture {
 }
 
 /**
+ * Les caractères de la carte.
+ *
+ * Des chiffres alignés, à fût épais. Georgia, qu'on employait, dessine les
+ * siens à l'ancienne : le 3, le 4, le 5 et le 9 y pendent sous la ligne et y
+ * perdent un quart de leur taille. C'est charmant dans un livre, et illisible
+ * sur un jeton de vingt pixels.
+ */
+const CHIFFRES = '"Avenir Next", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+
+/**
  * Un jeton numéroté, vu de dessus.
  *
- * Le disque est en pierre claire ; le nombre et ses pastilles de probabilité
- * passent au rouge sur 6 et 8. C'est la convention du jeu de plateau, et la
- * seule information de la carte qu'un joueur lit à chaque lancer : elle doit
- * se distinguer sans qu'on ait à s'approcher.
+ * Le disque est en terre claire ; le nombre et ses pastilles de probabilité
+ * passent au rouge sur 6 et 8, et un cercle de la même encre les entoure.
+ * C'est la convention du jeu de plateau, et la seule information de la carte
+ * qu'un joueur lit à chaque lancer : elle doit se distinguer sans qu'on ait à
+ * s'approcher, et sans compter sur la seule couleur.
  */
 export function textureJeton(valeur: number): Texture | undefined {
   const c = canevas();
@@ -54,27 +65,41 @@ export function textureJeton(valeur: number): Texture | undefined {
   const m = DEFINITION / 2;
   const chaud = valeur === 6 || valeur === 8;
 
-  // La pierre : un dégradé radial plutôt qu'un aplat, pour que le disque
-  // paraisse bombé une fois éclairé de biais.
-  const pierre = ctx.createRadialGradient(m * 0.8, m * 0.75, m * 0.1, m, m, m);
-  pierre.addColorStop(0, '#F6EFE0');
-  pierre.addColorStop(0.72, '#E7DCC6');
-  pierre.addColorStop(1, '#C9BB9E');
-  ctx.fillStyle = pierre;
+  // Un dégradé radial plutôt qu'un aplat, pour que le disque paraisse bombé
+  // une fois éclairé de biais.
+  const terre = ctx.createRadialGradient(m * 0.8, m * 0.75, m * 0.1, m, m, m);
+  terre.addColorStop(0, '#FFF9EA');
+  terre.addColorStop(0.75, '#F5E8CC');
+  terre.addColorStop(1, '#DDC89E');
+  ctx.fillStyle = terre;
   ctx.beginPath();
-  ctx.arc(m, m, m * 0.96, 0, Math.PI * 2);
+  ctx.arc(m, m, m * 0.97, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(90, 74, 48, .55)';
-  ctx.lineWidth = DEFINITION * 0.022;
+  const encre = chaud ? '#C01F12' : '#241811';
+  // Le liseré de vernis, et le filet intérieur des nombres qui sortent.
+  ctx.strokeStyle = '#34251E';
+  ctx.lineWidth = DEFINITION * 0.035;
+  ctx.beginPath();
+  ctx.arc(m, m, m * 0.95, 0, Math.PI * 2);
   ctx.stroke();
+  if (chaud) {
+    ctx.strokeStyle = encre;
+    ctx.lineWidth = DEFINITION * 0.03;
+    ctx.beginPath();
+    ctx.arc(m, m, m * 0.84, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
-  const encre = chaud ? '#A3271B' : '#332A1E';
   ctx.fillStyle = encre;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `700 ${DEFINITION * (valeur >= 10 ? 0.44 : 0.52)}px Georgia, "Times New Roman", serif`;
-  ctx.fillText(String(valeur), m, m - DEFINITION * 0.05);
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = `800 ${DEFINITION * (valeur >= 10 ? 0.54 : 0.66)}px ${CHIFFRES}`;
+  // Centré sur ce que le chiffre occupe vraiment, et non sur la ligne de sa
+  // police : d'un système à l'autre, l'écart atteignait un dixième du disque.
+  const boite = ctx.measureText(String(valeur));
+  const haut = boite.actualBoundingBoxAscent;
+  ctx.fillText(String(valeur), m, m - DEFINITION * 0.075 + haut / 2);
 
   /*
    * Les pastilles de probabilité.
@@ -84,8 +109,8 @@ export function textureJeton(valeur: number): Texture | undefined {
    * à calculer, et c'est sur elles qu'on choisit une colonie.
    */
   const chances = 6 - Math.abs(7 - valeur);
-  const rayon = DEFINITION * 0.026;
-  const pas = rayon * 3;
+  const rayon = DEFINITION * 0.034;
+  const pas = rayon * 2.7;
   const depart = m - (pas * (chances - 1)) / 2;
   for (let i = 0; i < chances; i++) {
     ctx.beginPath();
@@ -93,6 +118,94 @@ export function textureJeton(valeur: number): Texture | undefined {
     ctx.fill();
   }
 
+  return enTexture(toile);
+}
+
+/**
+ * La marque d'un emplacement où l'on peut bâtir.
+ *
+ * Un cerne sombre, un filet clair, un cœur d'or plein : trois valeurs qui
+ * s'opposent, dont l'une au moins ressort quel que soit le terrain dessous.
+ * L'ancien anneau jaune n'en avait qu'une, et disparaissait dans les blés.
+ */
+export function textureEmplacement(): Texture | undefined {
+  const c = canevas(128);
+  if (!c) return undefined;
+  const { toile, ctx } = c;
+  const cercle = (rayon: number, largeur: number, couleur: string): void => {
+    ctx.strokeStyle = couleur;
+    ctx.lineWidth = largeur;
+    ctx.beginPath();
+    ctx.arc(64, 64, rayon, 0, Math.PI * 2);
+    ctx.stroke();
+  };
+  ctx.fillStyle = '#FFC94D';
+  ctx.beginPath();
+  ctx.arc(64, 64, 44, 0, Math.PI * 2);
+  ctx.fill();
+  cercle(47, 27, 'rgba(33, 23, 19, .9)');
+  cercle(47, 14, '#FFF3D6');
+  return enTexture(toile);
+}
+
+/**
+ * La même marque autour d'un bâtiment déjà posé, qu'on peut agrandir.
+ *
+ * Le bâtiment en cache le milieu : l'or passe donc à l'extérieur, entre deux
+ * traits de vernis, là où il reste visible quel que soit le toit.
+ */
+export function textureCouronne(): Texture | undefined {
+  const c = canevas(128);
+  if (!c) return undefined;
+  const { toile, ctx } = c;
+  for (const [rayon, largeur, couleur] of [
+    [47, 32, 'rgba(33, 23, 19, .95)'], [47, 24, '#FFF3D6'], [47, 17, '#FFC94D'],
+  ] as const) {
+    ctx.strokeStyle = couleur;
+    ctx.lineWidth = largeur;
+    ctx.beginPath();
+    ctx.arc(64, 64, rayon, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  return enTexture(toile);
+}
+
+/**
+ * La marque d'une arête constructible : la pastille, étirée en barre.
+ *
+ * Mêmes couleurs et mêmes épaisseurs, pour qu'un tronçon à bâtir se voie
+ * autant qu'une colonie : trop fin, il se confondait avec le joint clair qui
+ * sépare deux tuiles.
+ */
+export function textureTroncon(): Texture | undefined {
+  const toile = document.createElement('canvas');
+  toile.width = 256;
+  toile.height = 92;
+  const ctx = toile.getContext('2d');
+  if (!ctx) return undefined;
+  const navette = (retrait: number, couleur: string): void => {
+    ctx.fillStyle = couleur;
+    ctx.beginPath();
+    ctx.roundRect(retrait, retrait, 256 - retrait * 2, 92 - retrait * 2, 46 - retrait);
+    ctx.fill();
+  };
+  navette(1, 'rgba(33, 23, 19, .95)');
+  navette(15, '#FFF3D6');
+  navette(23, '#FFC94D');
+  return enTexture(toile);
+}
+
+/** Le halo d'or sous l'emplacement que le pointeur désigne. */
+export function textureHalo(): Texture | undefined {
+  const c = canevas(128);
+  if (!c) return undefined;
+  const { toile, ctx } = c;
+  const halo = ctx.createRadialGradient(64, 64, 6, 64, 64, 64);
+  halo.addColorStop(0, 'rgba(255, 214, 110, .95)');
+  halo.addColorStop(0.45, 'rgba(255, 190, 70, .5)');
+  halo.addColorStop(1, 'rgba(255, 170, 50, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 128, 128);
   return enTexture(toile);
 }
 

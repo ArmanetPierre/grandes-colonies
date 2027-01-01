@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "play",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["BOTS=7", "npm", "run", "play"],
+      "port": 2567
+    }
+  ]
+}

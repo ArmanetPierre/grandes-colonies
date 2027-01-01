@@ -32,8 +32,7 @@ export interface HintProps {
 /**
  * Le prix, en pictogrammes.
  *
- * Exporté parce qu'il sert aussi hors infobulle : sur téléphone le coût est
- * écrit à même le bouton, faute de survol à quoi le suspendre.
+ * Les tuiles de construction ont le leur, qui montre en plus ce qui manque.
  */
 export function CostLine({ cost, className = 'gc-hint-cost' }: {
   cost: ResourceCounts;
@@ -100,6 +99,9 @@ export function Hint({ text, cost, note, children }: HintProps) {
       onPointerLeave={close}
       onFocus={open}
       onBlur={close}
+      // Le geste est fait, l'explication a servi : restée ouverte, elle
+      // couvrait la consigne que ce même clic vient de faire apparaître.
+      onClick={close}
     >
       {children}
       {shown && (

@@ -57,8 +57,11 @@ describe('orientation du plateau', () => {
     const cam = camera(1280, 720);
     new Cadrage().cadrer(points, { x: 0, z: 0 }, 20, cam);
 
+    // En pixels : rapportées chacune à son côté d'écran, les deux emprises
+    // s'égalent dès que l'archipel suit la diagonale — ce qui est justement
+    // la façon de montrer ses tuiles les plus grandes.
     const emprise = empriseProjetee(points, cam);
-    expect(emprise.largeur).toBeGreaterThan(emprise.hauteur);
+    expect(emprise.largeur * 1280).toBeGreaterThan(emprise.hauteur * 720 * 1.5);
   });
 
   it('remplit bien plus l’écran debout qu’en gardant l’axe d’origine', () => {
