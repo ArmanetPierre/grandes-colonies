@@ -45,180 +45,187 @@ export function renderHostPage(data: HostPageData): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Grandes Colonies — hôte</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Marcellus&display=swap" rel="stylesheet">
 <style>
+  /* Thème « figures noires » : les valeurs viennent de assets/theme/tokens.css.
+     Cette page est servie par le serveur de jeu, sans étape de construction :
+     elle porte donc sa copie de ce qu'elle emploie. */
   :root {
-    --bg:#DFCFAC; --surface:#E9DCBE; --raised:#F2E9D4; --line:#C3AC80;
-    --ink:#1B1310; --soft:#5E4A38; --accent:#A63A17; --gold:#A87C22;
+    --gc-vernis:#211713; --gc-vernis-bas:#150E0B;
+    --gc-argile:#D9743A; --gc-argile-vif:#EE9257; --gc-argile-cuit:#A84A1F;
+    --gc-engobe:#F5E8CC; --gc-line:#5D4434; --gc-ink:#F5E8CC; --gc-ink-soft:#CBB08A;
+    --gc-accent-ink:#1E120C; --gc-gold:#E3B04B; --gc-danger:#F0715A;
+    --gc-rayon:10px; --gc-rayon-s:6px;
+    --gc-panneau-fond:linear-gradient(180deg,rgba(46,33,27,.95),rgba(29,20,16,.96));
+    --gc-panneau-filet:inset 0 0 0 1px rgba(227,176,75,.2), 0 0 0 1px rgba(10,6,4,.75), 0 10px 30px rgba(5,12,20,.45);
+    --gc-meandre:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Cpath d='M0 7.3h16M13.5 7.3V1.4H3.5v4h6' fill='none' stroke='%23D9743A' stroke-width='1.3'/%3E%3C/svg%3E");
+    /* Marcellus pour les titres, jamais pour un chiffre : son 0 est un O et
+       son 1 un I, ce qui rendait l'adresse illisible à dicter. */
+    --gc-font-display:'Marcellus',Georgia,serif;
+    --gc-font-ui:'Alegreya Sans',system-ui,sans-serif;
   }
-  * { box-sizing:border-box; margin:0; padding:0; }
+  * { box-sizing:border-box; margin:0; padding:0; scrollbar-width:thin; scrollbar-color:var(--gc-line) transparent; }
   body {
-    background:var(--bg); color:var(--ink); font-family:'Inter',system-ui,sans-serif;
-    min-height:100vh; display:grid; place-items:center; padding:28px;
+    background:#14384F; color:var(--gc-ink); min-height:100vh;
+    font:500 17px/1.3 var(--gc-font-ui); font-variant-numeric:lining-nums tabular-nums;
+    -webkit-font-smoothing:antialiased;
   }
-  body:has(#table:not([hidden])) { align-items:start; }
-  /* La table de navigation, en fond. L'illustration est chargée en son
-     centre — une carte marine, des cordages, un astrolabe — et le QR code
-     s'y perdrait : le contenu se pose donc sur un panneau opaque plutôt que
-     directement sur l'image. */
+  body:has(#table:not([hidden])) { overflow:hidden; }
+  /* Le raccourci \`font\` remet les chiffres elzéviriens de la fonte. */
+  button, input, select { font-variant-numeric:lining-nums tabular-nums !important; }
+  :focus-visible { outline:2px solid var(--gc-gold); outline-offset:2px; }
+  .gc-blason { display:block; flex:none; border-radius:50%; }
+  /* La table de navigation, en fond : une carte marine, des cordages, un
+     astrolabe. Le voile sombre vient des bords, où sont les panneaux. */
   body::before {
     content:''; position:fixed; inset:0; z-index:0;
-    background:
-      linear-gradient(rgba(223,207,172,.34), rgba(223,207,172,.34)),
-      url('/fond.jpg') center / cover no-repeat;
+    background:linear-gradient(rgba(15,30,42,.5),rgba(21,14,11,.66)), url('/fond.jpg') center / cover no-repeat;
   }
-  .card {
-    position:relative; z-index:1; width:min(760px,100%); text-align:center;
-    background:rgba(233,220,190,.94); border:1px solid var(--line);
-    padding:30px 26px; box-shadow:0 4px 24px rgba(30,20,10,.28);
+
+  /*
+   * Deux volets, parce qu'il y a deux publics.
+   *
+   * À gauche, ce que la pièce regarde : le QR code, l'adresse, et les
+   * boucliers qui s'accrochent à mesure qu'on arrive. À droite, ce que l'hôte
+   * manipule. L'ancienne colonne unique obligeait à faire défiler jusqu'au
+   * bouton de départ, en perdant de vue le code que les autres scannaient.
+   */
+  .salon {
+    position:relative; z-index:1; min-height:100vh; max-width:1560px; margin:0 auto; padding:24px 28px;
+    display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:28px;
   }
-  h1 { font-family:'Marcellus',Georgia,serif; font-size:40px; letter-spacing:.05em; margin-bottom:6px; }
-  .sub { color:var(--soft); font-size:14px; margin-bottom:26px; }
+  .salon[hidden] { display:none; }
+  .accueil { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; min-width:0; }
+  h1 { font-family:var(--gc-font-display); font-weight:400; font-size:clamp(38px,4vw,64px); line-height:1; text-shadow:0 2px 14px rgba(0,0,0,.6); }
+  .sub { margin:10px 0 18px; font-size:19px; color:#EAD9B8; text-shadow:0 1px 6px rgba(0,0,0,.8); }
 
   /* L'adresse et le QR code écrasent tout : c'est le seul obstacle réel. */
-  .join { display:flex; gap:28px; align-items:center; justify-content:center; flex-wrap:wrap; }
-  .qr { background:#fff; padding:12px; border:1px solid var(--line); }
-  .qr img { display:block; width:210px; height:210px; }
-  .addr { text-align:left; }
-  .addr-label { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--soft); }
-  .addr-value { font-family:'Marcellus',Georgia,serif; font-size:34px; line-height:1.15; }
-  .code { margin-top:16px; }
-  .code-value {
-    font-family:'Marcellus',Georgia,serif; font-size:26px; color:var(--accent); letter-spacing:.06em;
+  .qr { background:#fff; padding:14px; border-radius:var(--gc-rayon); box-shadow:0 0 0 5px var(--gc-argile), 0 0 0 6px var(--gc-vernis-bas), 0 16px 40px rgba(0,0,0,.5); }
+  .qr img { display:block; width:clamp(210px,34vh,340px); height:auto; aspect-ratio:1; image-rendering:pixelated; }
+  .addr-value {
+    margin-top:22px; font-size:clamp(26px,3vw,46px); font-weight:800; line-height:1.05; overflow-wrap:anywhere;
+    text-shadow:0 2px 10px rgba(0,0,0,.7);
   }
+  .addr-value span { font-size:.5em; font-weight:500; color:#EAD9B8; }
+  .code { margin-top:8px; font-size:20px; color:#EAD9B8; text-shadow:0 1px 6px rgba(0,0,0,.8); }
+  .code b { color:var(--gc-gold); font-size:26px; font-weight:800; }
 
-  /* ── pupitre de réglages ─────────────────────────────────────────────
-     Une section par bloc, séparée d'un filet : c'est la même respiration
-     que la liste des sièges, et la carte garde une seule colonne. */
-  .block { margin-top:26px; border-top:1px solid var(--line); padding-top:18px; }
-  .block-head {
-    display:flex; align-items:baseline; gap:12px; margin-bottom:14px;
-    font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--soft);
+  .seats-titre { margin:22px 0 10px; font-size:18px; color:#EAD9B8; text-shadow:0 1px 6px rgba(0,0,0,.8); }
+  .seats-titre b { color:var(--gc-ink); font-weight:800; }
+  /* Douze boucliers sur deux rangées de six, huit sur deux de quatre : une
+     rangée orpheline d'un seul bouclier se lirait comme un oubli. */
+  .seat-grid { display:grid; grid-template-columns:repeat(var(--par-rang,4),minmax(0,104px)); gap:10px 8px; justify-content:center; width:100%; }
+  .seat { min-width:0; display:grid; justify-items:center; gap:5px; font-size:16px; line-height:1.1; text-shadow:0 1px 5px rgba(0,0,0,.9); }
+  .seat .gc-blason { width:54px; height:54px; filter:drop-shadow(0 4px 8px rgba(0,0,0,.55)); }
+  .seat b { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:800; }
+  .seat small { font-size:14px; color:#DCC79D; margin-top:-3px; }
+  .seat .crochet { width:54px; height:54px; border-radius:50%; border:2px dashed rgba(245,232,204,.4); background:rgba(21,14,11,.35); }
+  .seat.free { color:#CBB08A; }
+  .seat.arrive .gc-blason { animation:accroche .6s cubic-bezier(.2,1.35,.4,1); }
+
+  /* ── pupitre de réglages ── */
+  .pupitre {
+    align-self:center; min-width:0; max-height:calc(100vh - 48px); display:flex; flex-direction:column;
+    background:var(--gc-panneau-fond); border-radius:var(--gc-rayon); box-shadow:var(--gc-panneau-filet);
   }
-  .block-head .title { flex:1; text-align:left; }
-
-  .rows { display:grid; grid-template-columns:1fr 1fr; gap:10px 22px; text-align:left; }
-  @media (max-width:620px) { .rows { grid-template-columns:1fr; } }
-  .row { display:flex; align-items:center; gap:10px; min-height:34px; }
-  .row > .label { flex:1; font-size:13px; }
-  .row > .label small { display:block; font-size:10.5px; color:var(--soft); }
-  /* Une ligne qui prend les deux colonnes : les durées, alignées ensemble. */
-  .row.wide { grid-column:1 / -1; }
+  .pupitre-head { display:flex; align-items:center; gap:12px; padding:18px 24px 12px; }
+  .pupitre-head h2 { flex:1; font-family:var(--gc-font-display); font-weight:400; font-size:25px; line-height:1.1; }
+  .pupitre-corps { flex:1; min-height:0; overflow-y:auto; padding:0 24px 12px; }
+  .rows { display:grid; gap:0; }
+  .rows[hidden] { display:none; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:8px 18px; padding:7px 0; border-top:1px solid rgba(203,176,138,.16); }
+  .row > .label { flex:1 1 0; min-width:130px; font-weight:700; line-height:1.15; }
+  .row > .label small { display:block; margin-top:1px; font-size:14px; font-weight:500; color:var(--gc-ink-soft); }
+  .row.wrap { flex-wrap:wrap; }
+  .row.wrap > .label { flex-basis:100%; }
 
   /* Le pas-à-pas : deux cibles franches et un nombre qu'on lit de loin. */
-  .step { display:flex; align-items:center; border:1px solid var(--line); background:var(--raised); }
-  .step button {
-    width:32px; height:32px; font-size:17px; line-height:1; cursor:pointer;
-    background:none; border:none; color:var(--ink); font-family:inherit;
+  .step, .seg { display:flex; flex:none; background:var(--gc-vernis-bas); border-radius:var(--gc-rayon-s); padding:3px; gap:2px; box-shadow:inset 0 1px 4px rgba(0,0,0,.6); }
+  .step button, .seg button {
+    font:700 16px/1 var(--gc-font-ui); color:var(--gc-ink); background:none; border:none; cursor:pointer;
+    border-radius:4px; transition:background .12s;
   }
-  .step button:disabled { opacity:.3; cursor:not-allowed; }
-  /* Le nombre en fonte d'interface, pas en titrage : dans le Marcellus un 1
-     se lit « I » et un 0 « O », ce qui va pour un code dicté à voix haute et
-     pas pour un chiffre seul entre deux boutons. */
-  .step .value {
-    min-width:38px; text-align:center; font-family:'Inter',system-ui,sans-serif;
-    font-size:17px; font-weight:700; font-variant-numeric:tabular-nums;
-  }
+  .step button { width:36px; height:32px; font-size:21px; background:#3B2A21; }
+  .step button:hover:not(:disabled), .seg button:hover:not(.on) { background:#523C2F; }
+  .step button:disabled { opacity:.35; cursor:not-allowed; }
+  .step .value { min-width:46px; align-self:center; text-align:center; font-size:21px; font-weight:800; line-height:1; }
 
-  /* Le choix entre deux ou quatre valeurs : des segments, pas un menu —
-     l'hôte doit voir d'un coup ce qui est possible. */
-  .seg { display:flex; border:1px solid var(--line); background:var(--raised); }
-  .seg button {
-    padding:7px 13px; font-size:12.5px; font-family:inherit; cursor:pointer;
-    background:none; border:none; border-right:1px solid var(--line); color:var(--ink);
-  }
-  .seg button:last-child { border-right:none; }
-  .seg button.on { background:var(--accent); color:#F7F1E1; font-weight:600; }
-  /* Sept caractères ne tiennent pas sur une ligne d'écran d'ordinateur
-     portable : ceux-là s'enroulent plutôt que de déborder de la carte. */
-  .seg.wrap { flex-wrap:wrap; }
-  .seg.wrap button { border-bottom:1px solid var(--line); }
-
-  .ghost {
-    padding:6px 12px; font-size:11.5px; font-family:inherit; cursor:pointer;
-    background:var(--raised); border:1px solid var(--line); color:var(--ink);
-  }
-  .ghost:hover { border-color:var(--accent); }
+  /* Le choix entre quelques valeurs : des segments, pas un menu — l'hôte doit
+     voir d'un coup ce qui est possible. */
+  .seg button { padding:8px 12px; min-height:32px; }
+  .seg button.on { background:linear-gradient(180deg,var(--gc-argile-vif),var(--gc-argile)); color:var(--gc-accent-ink); font-weight:800; }
+  .seg.wrap { flex:1 1 auto; flex-wrap:wrap; }
+  .seg.wrap button { flex:1 1 auto; padding-inline:9px; }
+  .ghost { padding:8px 14px 9px; }
   .ghost:disabled { opacity:.4; cursor:not-allowed; }
 
   /* Ce que les réglages impliquent, dit en clair sous le pupitre : à douze
      joueurs la limite de main et le second voleur changent tout seuls, et
      personne ne devrait avoir à lire les règles pour s'en apercevoir. */
-  .consequence {
-    margin-top:12px; font-size:12px; line-height:1.5; color:var(--soft); text-align:left;
-  }
-  .consequence b { color:var(--ink); font-weight:600; }
-  .locked { font-size:12.5px; color:var(--soft); text-align:left; line-height:1.6; }
-  .warn { color:var(--accent); font-weight:600; }
+  .consequence, .locked { padding-top:10px; border-top:1px solid rgba(203,176,138,.16); font-size:15px; line-height:1.35; color:var(--gc-ink-soft); }
+  .consequence b { color:var(--gc-ink); font-weight:700; }
+  .warn { color:var(--gc-danger); font-weight:700; }
 
-  .seat-grid { display:flex; flex-wrap:wrap; gap:7px; justify-content:center; }
-  .seat {
-    background:var(--raised); border:1px solid var(--line);
-    padding:6px 12px; font-size:13px; min-width:104px;
-  }
-  .seat.free { opacity:.45; font-style:italic; }
-  .seat.bot { border-style:dashed; color:var(--soft); }
-  .seat.bot .dot { background:var(--soft); }
-  .seat small { font-size:10.5px; color:var(--soft); }
-  .seat .dot {
-    display:inline-block; width:7px; height:7px; border-radius:50%;
-    background:var(--accent); margin-right:6px;
-  }
-  .hint { margin-top:22px; font-size:12.5px; color:var(--soft); }
+  /* Le lancement appartient à l'hôte : c'est lui qui voit la pièce. Il reste
+     au pied du pupitre quoi qu'on fasse défiler au-dessus. */
+  .start { display:flex; align-items:center; gap:18px; padding:14px 24px 20px; border-top:1px solid rgba(227,176,75,.3); }
+  .start button { flex:none; font-size:22px; padding:15px 30px 16px; }
+  .start-note { flex:1; font-size:16px; line-height:1.25; color:var(--gc-ink-soft); }
 ${tableViewStyles()}
 
-  /* Le lancement appartient à l'hôte : c'est lui qui voit la pièce. */
-  .start { margin-top:22px; }
-  .start button {
-    font-family:'Inter',sans-serif; font-size:16px; font-weight:700;
-    padding:13px 34px; border:1px solid transparent; cursor:pointer;
-    background:var(--accent); color:#F7F1E1;
+  /* Un téléviseur ou un grand écran se regarde de plus loin : tout grandit
+     ensemble, et les hauteurs en vh se divisent d'autant. */
+  @media (min-width:1700px) and (min-height:1000px) {
+    .salon { zoom:1.2; min-height:calc(100vh / 1.2); }
+    .pupitre { max-height:calc((100vh - 58px) / 1.2); }
   }
-  .start button:disabled { background:var(--raised); color:var(--soft); border-color:var(--line); cursor:not-allowed; }
-  .start-note { margin-top:8px; font-size:12px; color:var(--soft); }
+  @media (max-width:1000px) {
+    .salon { grid-template-columns:minmax(0,1fr); padding:20px 14px 0; gap:24px; }
+    .pupitre { max-height:none; border-radius:var(--gc-rayon) var(--gc-rayon) 0 0; }
+    .pupitre-corps { overflow:visible; }
+    .start { position:sticky; bottom:0; background:#211713; padding:12px 24px 14px; }
+  }
+  @media (max-width:620px) {
+    .seat-grid { --par-rang:4 !important; }
+    .pupitre-head, .pupitre-corps, .start { padding-inline:14px; }
+    .row { flex-wrap:wrap; }
+    .row > .label { flex-basis:130px; }
+    .start { flex-wrap:wrap; }
+    .start button { flex:1 1 100%; }
+  }
 </style>
 </head>
 <body>
-  <div class="card" id="join-panel">
-    <h1>Grandes Colonies</h1>
-    <p class="sub">Les autres joueurs ouvrent cette adresse dans leur navigateur.</p>
-
-    <div class="join">
+  <main class="salon" id="join-panel">
+    <section class="accueil">
+      <h1>Grandes Colonies</h1>
+      <p class="sub">Scannez le code, ou ouvrez cette adresse dans un navigateur.</p>
       <div class="qr"><img src="${data.qrDataUrl}" alt="QR code vers la partie"></div>
-      <div class="addr">
-        <div class="addr-label">Adresse</div>
-        <div class="addr-value">${escapeHtml(data.url)}</div>
-        <div class="code">
-          <div class="addr-label">Code de partie</div>
-          <div class="code-value">${escapeHtml(data.code)}</div>
-        </div>
-      </div>
-    </div>
+      <div class="addr-value">${adresseLisible(data.url)}</div>
+      <p class="code">Code de partie <b>${escapeHtml(data.code)}</b></p>
 
-    <section class="block" id="settings-block">
-      <div class="block-head">
-        <span class="title">Réglages de la partie</span>
-        <button class="ghost" id="reroll" title="Tirer un autre plateau avec les mêmes réglages">
-          Nouveau plateau
-        </button>
-      </div>
-      <div class="rows" id="rows"></div>
-      <p class="consequence" id="consequence"></p>
-      <p class="locked" id="locked" hidden></p>
-    </section>
-
-    <section class="block">
-      <div class="block-head"><span class="title">Joueurs — <span id="count">0</span> / <span id="total">—</span></span></div>
+      <p class="seats-titre"><b id="count">0</b> à table sur <b id="total">—</b></p>
       <div class="seat-grid" id="seats"></div>
     </section>
 
-    <div class="start">
-      <button id="start" disabled>Démarrer la partie</button>
-      <div class="start-note" id="start-note">En attente du premier joueur…</div>
-    </div>
-
-    <p class="hint">Un joueur qui rafraîchit sa page retrouve son siège automatiquement.</p>
-  </div>
+    <section class="pupitre" id="settings-block">
+      <header class="pupitre-head">
+        <h2>Réglages de la partie</h2>
+        <button class="ghost" id="reroll" title="Tirer un autre plateau avec les mêmes réglages">
+          Nouveau plateau
+        </button>
+      </header>
+      <div class="pupitre-corps">
+        <div class="rows" id="rows"></div>
+        <p class="consequence" id="consequence"></p>
+        <p class="locked" id="locked" hidden></p>
+      </div>
+      <footer class="start">
+        <button class="grand-bouton" id="start" disabled>Démarrer la partie</button>
+        <div class="start-note" id="start-note">En attente du premier joueur…</div>
+      </footer>
+    </section>
+  </main>
 
 ${tableViewMarkup()}
 
@@ -279,8 +286,8 @@ ${tableViewMarkup()}
       + '</span></div>';
   }
 
-  function seg(label, note, choices, value, key, wide, wrap) {
-    return '<div class="row' + (wide ? ' wide' : '') + '">'
+  function seg(label, note, choices, value, key, wrap) {
+    return '<div class="row' + (wrap ? ' wrap' : '') + '">'
       + '<span class="label">' + label + (note ? '<small>' + note + '</small>' : '') + '</span>'
       + '<span class="seg' + (wrap ? ' wrap' : '') + '" data-seg="' + key + '">'
       + choices.map(function (c) {
@@ -382,7 +389,22 @@ ${tableViewMarkup()}
     return seg('Niveau', courant ? courant.description : 'de l’apprenti au stratège',
                niveaux, bots.niveau, 'botNiveau', true)
       + seg('Caractères', 'variés : chacun le sien, à tour de rôle',
-            caracteres, bots.caracteres, 'botCaractere', true, true);
+            caracteres, bots.caracteres, 'botCaractere', true);
+  }
+
+  /**
+   * Réécrit les molettes sans lâcher celle qu'on tient.
+   *
+   * Changer une valeur reconstruit la ligne, donc détruit le bouton qu'on
+   * vient de presser : au clavier, il fallait y revenir à chaque cran.
+   */
+  function ecrireEnGardantLeFocus(el, html) {
+    const tenu = el.contains(document.activeElement) ? document.activeElement : null;
+    const zone = tenu && tenu.closest('[data-step],[data-seg]');
+    const ou = zone && (zone.dataset.step
+      ? '[data-step="' + zone.dataset.step + '"] [data-delta="' + tenu.dataset.delta + '"]'
+      : '[data-seg="' + zone.dataset.seg + '"] [data-value="' + tenu.dataset.value + '"]');
+    if (ecrire(el, html) && ou) { const b = el.querySelector(ou); if (b) b.focus(); }
   }
 
   function renderSettings() {
@@ -404,7 +426,7 @@ ${tableViewMarkup()}
       return;
     }
 
-    document.getElementById('rows').innerHTML =
+    ecrireEnGardantLeFocus(document.getElementById('rows'),
         step('Joueurs', 'sièges à la table', settings.playerCount, LIMITS.playerCount, 'playerCount')
       + step('Adversaires automatiques', 'ils prennent les sièges libres', bots.count,
              { min: 0, max: settings.playerCount }, 'bots')
@@ -415,12 +437,12 @@ ${tableViewMarkup()}
       + seg('Victoire', 'points à atteindre', [[10,'10'],[12,'12'],[15,'15'],[18,'18']],
             settings.victoryTarget, 'victoryTarget')
       + seg('Mise en place', 'secondes par pose', [[20,'20 s'],[30,'30 s'],[45,'45 s'],[60,'60 s']],
-            settings.setupSeconds, 'setupSeconds', true)
+            settings.setupSeconds, 'setupSeconds')
       + seg('Tour', 'secondes par joueur actif', [[45,'45 s'],[60,'60 s'],[90,'90 s'],[120,'120 s']],
-            settings.activeTurnSeconds, 'activeTurnSeconds', true)
+            settings.activeTurnSeconds, 'activeTurnSeconds')
       + seg('Commerce', 'fenêtre après chaque tour', [[0,'aucune'],[20,'20 s'],[30,'30 s'],[45,'45 s']],
-            settings.tradingWindowSeconds, 'tradingWindowSeconds', true);
-    document.getElementById('consequence').innerHTML = consequences();
+            settings.tradingWindowSeconds, 'tradingWindowSeconds'));
+    ecrire(document.getElementById('consequence'), consequences());
   }
 
   document.getElementById('rows').addEventListener('click', function (event) {
@@ -459,6 +481,32 @@ ${tableViewMarkup()}
 
   // ── sièges et lancement ─────────────────────────────────────────────
 
+  /** Qui était déjà là : seul un nouvel arrivant voit son bouclier s'accrocher. */
+  var presents = null;
+
+  function montrerSieges(seats) {
+    const zone = document.getElementById('seats');
+    zone.style.setProperty('--par-rang', String(Math.min(6, Math.ceil(seats.length / 2))));
+    ecrire(zone, seats.map(function () { return '<div class="seat"></div>'; }).join(''));
+    const avant = presents;
+    presents = {};
+    seats.forEach(function (seat, rang) {
+      const el = zone.children[rang];
+      if (seat.connected) presents[seat.playerId] = true;
+      el.className = 'seat' + (seat.connected ? '' : ' free')
+        + (seat.connected && avant && !avant[seat.playerId] ? ' arrive'
+          : el.classList.contains('arrive') && seat.connected ? ' arrive' : '');
+      const nom = nomSeul(seat.name);
+      // Dix sièges pleins dont neuf de bots ne se lisent pas autrement, et
+      // c'est ce que l'hôte cherche à savoir avant de lancer.
+      const note = seat.bot ? String(seat.name).slice(nom.length + 2, -1) || 'automatique' : '';
+      ecrire(el, seat.connected
+        ? blason(rang, 54) + '<b title="' + escapeHtml(seat.name) + '">' + escapeHtml(nom) + '</b>'
+          + (seat.bot ? '<small>bot, ' + escapeHtml(note) + '</small>' : '')
+        : '<span class="crochet"></span>libre');
+    });
+  }
+
   async function refresh() {
     try {
       const [seats, state] = await Promise.all([
@@ -480,15 +528,7 @@ ${tableViewMarkup()}
       const taken = seats.filter(function (s) { return s.connected; });
       document.getElementById('count').textContent = String(taken.length);
       updateStart(taken.length, seats.length);
-      document.getElementById('seats').innerHTML = seats.map(function (seat) {
-        if (!seat.connected) return '<div class="seat free">libre</div>';
-        // Le trait pointillé distingue un adversaire automatique : dix
-        // sièges pleins dont neuf de bots ne se lisent pas autrement, et
-        // c'est pourtant ce que l'hôte cherche à savoir avant de lancer.
-        return '<div class="seat' + (seat.bot ? ' bot' : '') + '">'
-          + '<span class="dot"></span>' + escapeHtml(seat.name)
-          + (seat.bot ? '<small> · auto</small>' : '') + '</div>';
-      }).join('');
+      montrerSieges(seats);
     } catch { /* le serveur redémarre : on réessaiera au prochain tour */ }
   }
 
@@ -540,6 +580,17 @@ ${tableViewScript()}
 </script>
 </body>
 </html>`;
+}
+
+/**
+ * L'adresse, son préfixe en retrait.
+ *
+ * Il reste écrit — certains téléphones cherchent sur le web ce qu'on tape sans
+ * lui — mais c'est la suite que l'on dicte à voix haute.
+ */
+function adresseLisible(url: string): string {
+  const [, schema = '', reste = url] = /^(https?:\/\/)?(.*)$/.exec(url) ?? [];
+  return `${schema ? `<span>${escapeHtml(schema)}</span>` : ''}${escapeHtml(reste)}`;
 }
 
 export function escapeHtml(value: string): string {

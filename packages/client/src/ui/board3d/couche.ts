@@ -35,6 +35,14 @@ export interface OptionsCouche {
    * naissances.
    */
   readonly animation?: Animation;
+  /**
+   * Un cerne sombre autour de chaque instance.
+   *
+   * Un second maillage rendu par l'envers, qui partage le tampon de matrices
+   * du premier : il suit donc la chute et le rebond sans qu'on lui écrive
+   * rien, et ne coûte qu'un appel de dessin.
+   */
+  readonly contour?: { readonly geometrie: BufferGeometry; readonly materiau: Material };
   /** Écart entre deux poses simultanées, pour qu'elles tombent en cascade. */
   readonly cascade?: number;
 }
@@ -64,6 +72,7 @@ const ELEVATION = new Matrix4();
 
 export class Couche {
   mesh: InstancedMesh;
+  private cerne: InstancedMesh | undefined;
 
   /** Ce que représente chaque instance, dans l'ordre où elles sont posées. */
   private cles: string[] = [];
@@ -106,6 +115,22 @@ export class Couche {
     this.capacite = CAPACITE_INITIALE;
     this.mesh = this.fabriquer(this.capacite);
     parent.add(this.mesh);
+    this.cerner();
+  }
+
+  /** (Re)fabrique le cerne sur les tampons du maillage courant. */
+  private cerner(): void {
+    if (this.cerne) {
+      this.parent.remove(this.cerne);
+      this.cerne.dispose();
+    }
+    const { contour } = this.options;
+    if (!contour) return;
+    this.cerne = new InstancedMesh(contour.geometrie, contour.materiau, this.capacite);
+    this.cerne.instanceMatrix = this.mesh.instanceMatrix;
+    this.cerne.count = this.mesh.count;
+    this.cerne.frustumCulled = false;
+    this.parent.add(this.cerne);
   }
 
   private fabriquer(capacite: number): InstancedMesh {
@@ -152,6 +177,7 @@ export class Couche {
     ancien.dispose();
     this.parent.add(neuf);
     this.mesh = neuf;
+    this.cerner();
   }
 
   /**
@@ -209,6 +235,7 @@ export class Couche {
   /** Clôt la passe : c'est ici que la carte graphique apprend le changement. */
   finir(): void {
     this.mesh.count = this.curseur;
+    if (this.cerne) this.cerne.count = this.curseur;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     this.mesh.computeBoundingSphere();
@@ -309,9 +336,23 @@ export class Couche {
     return instance === undefined ? undefined : this.cles[instance];
   }
 
-  /** Ce qui vient d'apparaître au cours de la dernière passe. */
-  posesRecentes(): string[] {
-    return this.cles.filter((cle) => !this.precedentes.has(cle));
+  /**
+   * Ce qui vient d'apparaître : au cours de la dernière passe, ou dans les
+   * `duree` secondes qui la précèdent.
+   *
+   * La durée compte dès que deux messages se suivent de près. Une pièce n'est
+   * neuve que pour la passe qui la pose ; la suivante, arrivée une demi-
+   * seconde plus tard, retirait la poussière qu'elle n'avait pas fini de
+   * soulever.
+   */
+  posesRecentes(duree = 0): string[] {
+    return this.cles.filter((cle) => !this.precedentes.has(cle)
+      || (this.naissances.get(cle) ?? -Infinity) > this.maintenant - duree);
+  }
+
+  /** La teinte demandée pour une instance, telle qu'elle a été posée. */
+  couleurDe(cle: string): string | undefined {
+    return this.couleurs[this.cles.indexOf(cle)];
   }
 
   get vide(): boolean { return this.curseur === 0; }
@@ -319,5 +360,9 @@ export class Couche {
   detruire(): void {
     this.parent.remove(this.mesh);
     this.mesh.dispose();
+    if (this.cerne) {
+      this.parent.remove(this.cerne);
+      this.cerne.dispose();
+    }
   }
 }

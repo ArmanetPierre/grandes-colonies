@@ -1,0 +1,177 @@
+/* Thème « figures noires » — les valeurs viennent de assets/theme/tokens.css.
+   Elles sont reprises ici pour que le client soit autonome ; toute
+   modification doit être répercutée dans les deux fichiers.
+
+   Le plateau occupe tout l'écran, et la mer avec lui. L'interface est donc
+   une pièce de céramique posée dessus : vernis noir pour les fonds, argile
+   pour ce qui se clique, engobe clair pour ce qui se lit, or pour ce qui se
+   gagne. Le parchemin d'avant noyait tout dans le même beige — plateau,
+   panneaux et boutons s'y valaient. */
+
+:root {
+  /* ── matières ──────────────────────────────────────────────────────── */
+  --gc-vernis: #211713;        /* le fond des panneaux */
+  --gc-vernis-haut: #34251E;   /* ce qui s'en détache d'un cran */
+  --gc-vernis-bas: #150E0B;    /* ce qui s'y creuse : champs, puits */
+  --gc-argile: #D9743A;        /* l'action, et le joueur actif */
+  --gc-argile-vif: #EE9257;
+  --gc-argile-cuit: #A84A1F;
+  --gc-engobe: #F5E8CC;        /* le clair : cartes, jetons, emblèmes */
+  --gc-engobe-ombre: #DCC79D;
+  --gc-egee: #2F7FA6;          /* l'associé, l'information */
+
+  /* ── rôles ─────────────────────────────────────────────────────────────
+     Les noms d'avant sont gardés : tout l'existant s'y réfère. */
+  --gc-bg: #14384F;
+  --gc-surface: var(--gc-vernis);
+  --gc-raised: var(--gc-vernis-haut);
+  --gc-line: #5D4434;
+  --gc-ink: #F5E8CC;
+  --gc-ink-soft: #CBB08A;
+  --gc-accent: var(--gc-argile);
+  --gc-accent-ink: #1E120C;
+  --gc-second: #2F7FA6;
+  --gc-danger: #F0715A;
+  --gc-gold: #E3B04B;
+  --gc-pret: #A9C36A;          /* « tu peux le faire » */
+
+  --gc-shadow: 0 2px 6px rgba(8, 12, 18, .4);
+  --gc-shadow-lg: 0 14px 40px rgba(5, 12, 20, .55);
+
+  /* Le panneau flottant : un filet d'argile à l'intérieur du bord, celui qui
+     borde les scènes sur les vases. */
+  --gc-panneau-fond: linear-gradient(180deg, rgba(46, 33, 27, .95), rgba(29, 20, 16, .96));
+  --gc-panneau-filet:
+    inset 0 0 0 1px rgba(227, 176, 75, .2),
+    0 0 0 1px rgba(10, 6, 4, .75),
+    0 10px 30px rgba(5, 12, 20, .45);
+
+  --gc-rayon: 10px;            /* panneaux */
+  --gc-rayon-s: 6px;           /* boutons, cartes, champs */
+
+  /* La frise à méandre, en SVG embarqué : le rail du bas court sur toute la
+     largeur du motif pour que la répétition ne laisse pas de trou. */
+  --gc-meandre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Cpath d='M0 7.3h16M13.5 7.3V1.4H3.5v4h6' fill='none' stroke='%23D9743A' stroke-width='1.3'/%3E%3C/svg%3E");
+
+  /* ── fontes ────────────────────────────────────────────────────────────
+     Marcellus pour les titres, jamais pour un chiffre : son 0 est un O et
+     son 1 un I. Alegreya Sans pour tout le reste — une linéale tracée à la
+     plume, qui a des chiffres de même chasse. */
+  --gc-font-display: 'Marcellus', Georgia, serif;
+  --gc-font-body: 'Alegreya Sans', system-ui, sans-serif;
+  --gc-font-ui: 'Alegreya Sans', system-ui, sans-serif;
+
+  /* ── mouvement ─────────────────────────────────────────────────────────
+     Deux courbes, pas dix : ce qui arrive se pose en dépassant un peu, ce
+     qui change glisse. */
+  --gc-pose: cubic-bezier(.2, 1.35, .4, 1);
+  --gc-glisse: cubic-bezier(.25, .8, .3, 1);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--gc-bg);
+  color: var(--gc-ink);
+  font-family: var(--gc-font-ui);
+  font-size: 16px; font-weight: 500; line-height: 1.3;
+  font-variant-numeric: lining-nums tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select { font: inherit; font-variant-numeric: inherit; color: inherit; }
+
+::selection { background: var(--gc-argile); color: var(--gc-accent-ink); }
+
+:focus-visible { outline: 2px solid var(--gc-gold); outline-offset: 2px; }
+
+/* Les barres de défilement du système juraient en blanc sur le vernis. */
+* { scrollbar-width: thin; scrollbar-color: var(--gc-line) transparent; }
+
+.gc-app { display: flex; flex-direction: column; height: 100vh; }
+
+.gc-blason { display: block; flex: none; border-radius: 50%; }
+.gc-icon { display: block; flex: none; }
+
+/* ── panneau ─────────────────────────────────────────────────────────── */
+.gc-panneau {
+  background: var(--gc-panneau-fond);
+  border-radius: var(--gc-rayon);
+  box-shadow: var(--gc-panneau-filet);
+}
+.gc-titre {
+  font-family: var(--gc-font-display); font-size: 18px; font-weight: 400;
+  line-height: 1.15; color: var(--gc-ink);
+}
+
+/* ── boutons ─────────────────────────────────────────────────────────────
+   Une pièce d'argile épaisse : la tranche sombre du dessous est ce qu'on
+   enfonce. Le bouton descend réellement de ses trois pixels au clic — c'est
+   la réponse la plus courte qu'on puisse donner à un doigt. */
+.gc-action {
+  --tranche: 3px;
+  position: relative;
+  font-family: var(--gc-font-ui); font-size: 16px; font-weight: 800;
+  line-height: 1.1; letter-spacing: .01em;
+  padding: 9px 16px 10px; cursor: pointer;
+  color: var(--gc-accent-ink);
+  background: linear-gradient(180deg, var(--gc-argile-vif), var(--gc-argile) 60%);
+  border: none; border-radius: var(--gc-rayon-s);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 204, .5),
+    0 var(--tranche) 0 var(--gc-argile-cuit),
+    0 calc(var(--tranche) + 2px) 8px rgba(5, 8, 12, .45);
+  transition: filter .12s, transform .08s, box-shadow .08s;
+  -webkit-tap-highlight-color: transparent;
+}
+.gc-action:hover:not(:disabled) { filter: brightness(1.08); }
+.gc-action:active:not(:disabled) {
+  transform: translateY(var(--tranche));
+  box-shadow: inset 0 1px 0 rgba(255, 236, 204, .3), 0 0 0 var(--gc-argile-cuit);
+}
+.gc-action small {
+  display: block; margin-top: 1px;
+  font-size: 12.5px; font-weight: 500; letter-spacing: 0; opacity: .85;
+}
+
+/* La variante calme : vernis, lettre claire. L'action de repli. */
+.gc-action-quiet {
+  color: var(--gc-ink);
+  background: linear-gradient(180deg, #4A362B, #3B2A21);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 204, .14),
+    inset 0 0 0 1px rgba(203, 176, 138, .18),
+    0 var(--tranche) 0 #1A110D,
+    0 calc(var(--tranche) + 2px) 8px rgba(5, 8, 12, .4);
+}
+.gc-action-quiet:active:not(:disabled) {
+  box-shadow: inset 0 0 0 1px rgba(203, 176, 138, .18), 0 0 0 #1A110D;
+}
+
+/* Armé : le plateau attend le clic suivant. */
+.gc-action.is-armed {
+  color: var(--gc-accent-ink);
+  background: linear-gradient(180deg, #F6D486, var(--gc-gold));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 230, .7),
+    0 var(--tranche) 0 #8F6616,
+    0 0 0 3px rgba(227, 176, 75, .3),
+    0 0 22px rgba(227, 176, 75, .45);
+}
+
+/* Éteint : plat, au niveau du panneau. Il n'a pas de tranche, donc rien à
+   enfoncer. La lettre reste lisible — on doit pouvoir lire ce qu'on ne peut
+   pas encore faire. */
+.gc-action:disabled {
+  color: #A68C6C; cursor: not-allowed;
+  background: rgba(255, 236, 204, .05);
+  box-shadow: inset 0 0 0 1px rgba(203, 176, 138, .16);
+}
+
+.gc-action-mini { --tranche: 2px; padding: 5px 11px 6px; font-size: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

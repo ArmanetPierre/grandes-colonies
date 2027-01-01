@@ -169,3 +169,50 @@ export function recolte(age: number): Etape {
     fini: false,
   };
 }
+
+/** Combien de temps l'onde de bienvenue court sous une pièce posée. */
+export const DUREE_ONDE = IMPACT + 1.1;
+
+/**
+ * L'onde qui s'élargit quand une pièce touche le sol.
+ *
+ * La poussière dit que quelque chose est tombé ; l'onde, à la couleur du
+ * joueur, dit à qui. Elle va plus loin et dure plus longtemps, parce qu'elle
+ * s'adresse à qui regardait ailleurs au moment de la pose.
+ */
+export function onde(age: number): Etape {
+  if (age < IMPACT || age >= DUREE_ONDE) return { ...POSEE, eclat: 0, echelleXZ: 0, echelleY: 0 };
+  const t = (age - IMPACT) / (DUREE_ONDE - IMPACT);
+  return {
+    dy: 0,
+    echelleXZ: 0.7 + 2.3 * (1 - (1 - t) ** 3),
+    echelleY: 1,
+    inclinaison: 0,
+    eclat: (1 - t) ** 1.6,
+    fini: false,
+  };
+}
+
+/** Combien de temps une tuile qui vient de produire reste illuminée. */
+export const DUREE_LUEUR = 1.5;
+
+/**
+ * La lueur d'une tuile qui produit.
+ *
+ * Le jeton saute et se repose en moins d'une seconde ; qui lève les yeux un
+ * instant trop tard n'a rien vu. La lueur monte avec lui et s'attarde deux
+ * fois plus, le temps de faire le tour de la carte du regard.
+ */
+export function lueur(age: number): Etape {
+  if (age < 0 || age >= DUREE_LUEUR) return { ...POSEE, eclat: 0, echelleXZ: 0, echelleY: 0 };
+  const montee = Math.min(1, age / 0.16);
+  const t = age / DUREE_LUEUR;
+  return {
+    dy: 0,
+    echelleXZ: 1,
+    echelleY: 0.35 + 0.65 * montee * (1 - 0.5 * t),
+    inclinaison: 0,
+    eclat: montee * (1 - t) ** 1.3,
+    fini: false,
+  };
+}

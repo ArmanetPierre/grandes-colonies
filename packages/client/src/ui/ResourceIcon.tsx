@@ -15,15 +15,21 @@ import type { ReactElement } from 'react';
 
 export type ResourceName = 'wood' | 'brick' | 'wool' | 'grain' | 'ore' | 'gold' | 'fish';
 
-/** Teintes des ressources, dérivées de la palette. */
+/**
+ * Teintes des ressources.
+ *
+ * Elles se posent sur deux fonds, le vernis des panneaux et l'engobe des
+ * cartes : ce sont donc des tons moyens, ni assez sombres pour se perdre dans
+ * le premier, ni assez pâles pour s'effacer sur le second.
+ */
 const TINTS: Record<ResourceName, string> = {
-  wood: '#4A6B3A',   // olive sombre
-  brick: '#A63A17',  // terre cuite, l'accent du thème
-  wool: '#8C9A86',   // vert-gris pâle
-  grain: '#C8912B',  // blé mûr
-  ore: '#5A6470',    // ardoise
-  gold: '#8A6420',   // or patiné
-  fish: '#3E6C7A',   // bleu égéen
+  wood: '#648F49',   // olive
+  brick: '#CB5630',  // terre cuite
+  wool: '#94A488',   // vert-gris
+  grain: '#D99A2B',  // blé mûr
+  ore: '#7D8B9B',    // ardoise
+  gold: '#C08F22',   // or
+  fish: '#4690A6',   // bleu égéen
 };
 
 export const RESOURCE_LABELS: Record<string, string> = {

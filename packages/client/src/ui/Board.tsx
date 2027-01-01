@@ -14,12 +14,14 @@
 
 import { type RefObject, useEffect, useImperativeHandle, useRef, useState } from 'react';
 
-import type { PublicGameView } from '@grandes-colonies/protocol';
+import { type PublicGameView, couleurDuJoueur } from '@grandes-colonies/protocol';
 
-import { ScenePlateau, couleurDe } from './board3d/scene.js';
+import '../styles/plateau.css';
+import { type Marges, SANS_MARGES } from './board3d/camera.js';
+import { ScenePlateau } from './board3d/scene.js';
 
 /** Les douze identités, inchangées : le reste de l'interface s'y réfère. */
-export const colorOf = couleurDe;
+export const colorOf = couleurDuJoueur;
 
 /*
  * Combien de temps dure un lancer de dés.
@@ -58,11 +60,19 @@ export interface BoardProps {
   readonly highlightEdges?: readonly string[];
   /** Hexagones où le voleur peut être posé. */
   readonly robberTargets?: readonly string[];
+  /**
+   * Ce que l'interface recouvre, en pixels depuis chaque bord du plateau.
+   *
+   * Le plateau occupe tout l'écran et passe sous les panneaux. Les terres se
+   * rangent dans la zone restante, et les commandes de cadrage avec elles.
+   */
+  readonly marges?: Marges;
 }
 
 export function Board({
   view, ref, onVertexClick, onEdgeClick, onHexClick,
   highlightVertices = [], highlightEdges = [], robberTargets = [],
+  marges = SANS_MARGES,
 }: BoardProps) {
   const cadre = useRef<HTMLDivElement>(null);
   const scene = useRef<ScenePlateau | null>(null);
@@ -118,6 +128,19 @@ export function Board({
   const aretesClefs = highlightEdges.join(';');
   const voleurClefs = robberTargets.join(';');
 
+  /*
+   * Les marges d'abord, la vue ensuite.
+   *
+   * L'ordre compte à la première image : le plateau se cadre en recevant sa
+   * première vue, et des marges arrivées après coup le feraient glisser sous
+   * les yeux du joueur sans qu'il ait rien demandé. Elles sont comparées
+   * nombre à nombre, pour la même raison que les surbrillances.
+   */
+  const { haut, droite, bas, gauche } = marges;
+  useEffect(() => {
+    scene.current?.reglerMarges({ haut, droite, bas, gauche });
+  }, [haut, droite, bas, gauche]);
+
   useEffect(() => {
     scene.current?.mettreAJour({ view, highlightVertices, highlightEdges, robberTargets });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -146,26 +169,12 @@ export function Board({
    *
    * Elles n'existaient pas : le pincement était le seul moyen de cadrer, et
    * un geste raté laissait le joueur sans recours. Elles sont donc toujours
-   * là, au bord droit, à portée du pouce — « Recentrer » vient s'y ajouter
-   * quand il y a quelque chose à défaire.
+   * là, dans l'angle bas droit de la zone libre, à portée du pouce — « Tout
+   * voir » vient s'y ajouter quand il y a quelque chose à défaire.
    */
   return (
     <div className="gc-board-fit" ref={cadre}>
-      <div className="gc-cadrage">
-        <button
-          className="gc-cadrage-bouton"
-          onClick={() => scene.current?.zoomer(1.25)}
-          title="Zoomer" aria-label="Zoomer"
-        >
-          +
-        </button>
-        <button
-          className="gc-cadrage-bouton"
-          onClick={() => scene.current?.zoomer(1 / 1.25)}
-          title="Dézoomer" aria-label="Dézoomer"
-        >
-          −
-        </button>
+      <div className="gc-cadrage" style={{ right: droite + 12, bottom: bas + 12 }}>
         {deplace && (
           <button
             className="gc-cadrage-bouton gc-cadrage-recentrer"
@@ -175,6 +184,24 @@ export function Board({
             Tout voir
           </button>
         )}
+        <button
+          className="gc-cadrage-bouton"
+          onClick={() => scene.current?.zoomer(1.25)}
+          title="Zoomer" aria-label="Zoomer"
+        >
+          <svg viewBox="0 0 18 18" aria-hidden="true">
+            <path d="M9 3v12M3 9h12" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+          </svg>
+        </button>
+        <button
+          className="gc-cadrage-bouton"
+          onClick={() => scene.current?.zoomer(1 / 1.25)}
+          title="Dézoomer" aria-label="Dézoomer"
+        >
+          <svg viewBox="0 0 18 18" aria-hidden="true">
+            <path d="M3 9h12" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+          </svg>
+        </button>
       </div>
     </div>
   );

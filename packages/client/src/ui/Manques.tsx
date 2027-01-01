@@ -22,7 +22,8 @@ import { useMemo } from 'react';
 import { type Buildable, besoinsPour } from '@grandes-colonies/engine';
 import type { PrivatePlayerView } from '@grandes-colonies/protocol';
 
-import { ResourceIcon } from './ResourceIcon.jsx';
+import { Lot } from './Jeton.jsx';
+import { RESOURCE_LABELS, ResourceIcon } from './ResourceIcon.jsx';
 
 const NOMS: Partial<Record<Buildable, string>> = {
   road: 'Route',
@@ -33,20 +34,13 @@ const NOMS: Partial<Record<Buildable, string>> = {
   devCard: 'Carte dév.',
 };
 
-/** Une liste de ressources en pictogrammes, comme partout ailleurs. */
-function Cartes({ counts }: { counts: Readonly<Record<string, number>> }) {
-  return (
-    <>
-      {Object.entries(counts).filter(([, n]) => n > 0).map(([resource, n]) => (
-        <span key={resource} className="gc-manque-carte">
-          <ResourceIcon resource={resource} size={14} />{n}
-        </span>
-      ))}
-    </>
-  );
+export interface ManquesProps {
+  readonly priv: PrivatePlayerView;
+  /** Préremplit l'échange conseillé. Absent hors de la fenêtre de commerce. */
+  readonly onConseil?: ((donne: string, recoit: string) => void) | undefined;
 }
 
-export function Manques({ priv }: { priv: PrivatePlayerView }) {
+export function Manques({ priv, onConseil }: ManquesProps) {
   /*
    * L'ordre est celui du coût croissant, pas celui des boutons : ce qu'on
    * cherche ici c'est le geste le plus proche d'aboutir, et la carte
@@ -70,12 +64,18 @@ export function Manques({ priv }: { priv: PrivatePlayerView }) {
 
   if (besoins.length === 0) return null;
 
+  const prets = besoins.filter((b) => Object.keys(b.manquant).length === 0);
+
   return (
-    <div className="gc-manques">
-      <div className="gc-trade-sub">Ce qu’il te manque</div>
-      {besoins.map((besoin) => {
+    <section className="gc-manques">
+      <h3 className="gc-trade-sub">Ce qu’il te manque <span>par la banque</span></h3>
+      {/* Ce qui est déjà payable tient en une ligne : il n'y a rien à y
+          chercher, et chaque ligne rendue descend moins le formulaire. */}
+      {prets.length > 0 && (
+        <p className="gc-manque-pret">Tu peux payer : {prets.map((b) => (NOMS[b.buildable] ?? b.buildable).toLowerCase()).join(', ')}</p>
+      )}
+      {besoins.filter((b) => !prets.includes(b)).map((besoin) => {
         const nom = NOMS[besoin.buildable] ?? besoin.buildable;
-        const rien = Object.keys(besoin.manquant).length === 0;
 
         // Le conseil se résume au premier échange : c'est le prochain geste,
         // et en énumérer quatre reviendrait à demander un plan plutôt qu'un
@@ -83,29 +83,44 @@ export function Manques({ priv }: { priv: PrivatePlayerView }) {
         const premier = besoin.banque[0];
         const suite = besoin.banque.length - 1;
 
-        return (
-          <div key={besoin.buildable} className={`gc-manque${rien ? ' is-pret' : ''}`}>
+        const contenu = (
+          <>
             <span className="gc-manque-nom">{nom}</span>
-            {rien ? (
-              <span className="gc-manque-pret">tu peux la bâtir</span>
+            <Lot counts={besoin.manquant} />
+            {premier ? (
+              <span className="gc-manque-voie">
+                {premier.nombre}<ResourceIcon resource={premier.donne} size={15} />
+                {suite > 0 && <small>+{suite}</small>}
+                {/* La banque n'y suffit pas : le reste se négocie. */}
+                {!besoin.comble && <small>+ table</small>}
+              </span>
             ) : (
-              <>
-                <span className="gc-manque-liste"><Cartes counts={besoin.manquant} /></span>
-                {premier ? (
-                  <span className="gc-manque-voie">
-                    <ResourceIcon resource={premier.donne} size={13} />
-                    {premier.nombre} à la banque
-                    {suite > 0 && ` · ${suite} autre${suite > 1 ? 's' : ''} échange${suite > 1 ? 's' : ''}`}
-                    {!besoin.comble && ' · pas assez'}
-                  </span>
-                ) : (
-                  <span className="gc-manque-voie gc-manque-loin">demande à la table</span>
-                )}
-              </>
+              <span className="gc-manque-voie is-table">à la table</span>
             )}
-          </div>
+          </>
+        );
+
+        if (!premier) return <div key={besoin.buildable} className="gc-manque">{contenu}</div>;
+
+        const phrase = `${premier.nombre} ${RESOURCE_LABELS[premier.donne]} contre 1 ${RESOURCE_LABELS[premier.recoit]} à la banque`
+          + (suite > 0 ? `, puis ${suite} autre${suite > 1 ? 's' : ''} échange${suite > 1 ? 's' : ''}` : '')
+          + (besoin.comble ? '' : ', et ce ne sera pas assez');
+
+        // Le conseil se clique : il remplit l'échange au lieu de le décrire.
+        return onConseil ? (
+          <button
+            key={besoin.buildable}
+            type="button"
+            className="gc-manque"
+            title={`Préparer : ${phrase}`}
+            onClick={() => onConseil(premier.donne, premier.recoit)}
+          >
+            {contenu}
+          </button>
+        ) : (
+          <div key={besoin.buildable} className="gc-manque" title={phrase}>{contenu}</div>
         );
       })}
-    </div>
+    </section>
   );
 }

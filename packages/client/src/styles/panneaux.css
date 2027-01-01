@@ -1,0 +1,692 @@
+/* Panneaux, fenêtres et écrans hors partie.
+   Chargé avant jeu.css, qui place les panneaux à l'écran : ici on habille
+   leur contenu, là-bas on leur donne une place. */
+
+/* ── avant la partie ───────────────────────────────────────────────────
+   La mer Égée au petit matin, plein cadre. Le bas de l'image s'enfonce dans
+   la nuit : c'est lui qui porte le texte, pas la chance du cadrage. */
+.gc-splash {
+  min-height: 100vh; min-height: 100dvh;
+  display: grid; place-content: center; justify-items: center; text-align: center; gap: 12px;
+  padding: 24px 18px;
+  background:
+    linear-gradient(180deg, rgba(18, 52, 76, .2), rgba(14, 40, 59, .6) 34%, rgba(9, 22, 33, .93)),
+    url('/assets/backgrounds/bg_lobby.jpg') center / cover no-repeat;
+}
+.gc-splash h1 {
+  font-family: var(--gc-font-display); font-weight: 400;
+  font-size: clamp(40px, 8.5vw, 84px); line-height: 1;
+  color: var(--gc-engobe); text-shadow: 0 3px 22px rgba(6, 16, 26, .65);
+}
+.gc-splash p { font-size: 19px; color: var(--gc-engobe); }
+
+/* ── saisie du nom ───────────────────────────────────────────────────────
+   La bande peinte qui fait le tour d'un vase : deux grecques, et entre
+   elles la seule chose à faire sur cet écran. */
+.gc-accueil { place-content: center stretch; padding-inline: 0; gap: 34px; }
+.gc-join {
+  width: 100%; display: grid; justify-items: center; gap: 12px;
+  padding: 34px 18px 36px; position: relative;
+  background: var(--gc-panneau-fond);
+  box-shadow: 0 12px 40px rgba(5, 12, 20, .5);
+  animation: gc-deroule .6s var(--gc-glisse) both;
+}
+.gc-join::before, .gc-join::after {
+  content: ''; position: absolute; left: 0; right: 0; height: 16px;
+  background: var(--gc-meandre) repeat-x center / 32px 16px;
+}
+.gc-join::before { top: 7px; }
+.gc-join::after { bottom: 7px; transform: scaleY(-1); }
+@keyframes gc-deroule { from { clip-path: inset(0 50%); } to { clip-path: inset(0 0); } }
+.gc-join label { font-family: var(--gc-font-display); font-size: 24px; margin-top: 4px; }
+.gc-join-ligne { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: min(460px, 100%); }
+.gc-join input {
+  flex: 1 1 200px; min-width: 0; height: 54px; padding: 0 16px;
+  font-size: 23px; font-weight: 700;
+  color: #241813; background: var(--gc-engobe);
+  border: none; border-radius: var(--gc-rayon-s);
+  box-shadow: inset 0 3px 5px rgba(60, 36, 20, .35);
+}
+.gc-join input::placeholder { color: #94795A; font-weight: 500; }
+.gc-join input:focus { outline: 3px solid var(--gc-gold); outline-offset: 2px; }
+.gc-join .gc-action { flex: 1 0 130px; height: 51px; font-size: 19px; }
+
+/* ── salon d'attente ─────────────────────────────────────────────────────
+   Rassurer, et présenter l'équipage : les boucliers s'accrochent à la lisse
+   du navire, un par siège. */
+.gc-salon { gap: 18px; }
+.gc-salon h1 { font-size: clamp(34px, 6vw, 56px); }
+.gc-salon-moi {
+  display: flex; align-items: center; gap: 18px; text-align: left;
+  animation: gc-modale .4s var(--gc-glisse) both;
+}
+.gc-salon-moi .gc-blason { filter: drop-shadow(0 6px 14px rgba(5, 12, 20, .6)); }
+.gc-splash .gc-salon-bienvenue { font-size: 22px; font-weight: 700; }
+.gc-splash .gc-salon-embleme { color: #E4CFA8; }
+.gc-salon-embleme strong { color: var(--gc-gold); font-weight: 800; }
+
+.gc-navire {
+  --cols: min(var(--sieges), 12);
+  list-style: none; position: relative;
+  display: grid; grid-template-columns: repeat(var(--cols), minmax(74px, 92px));
+  margin: 8px 54px 0; padding: 0 10px 14px;
+  background: linear-gradient(180deg, #6B432B, #4A2C1C 60%, #2E1A11);
+  border-radius: 0 0 46px 46px;
+  box-shadow: 0 18px 36px rgba(5, 12, 20, .55);
+}
+/* L'étrave et l'étambot, recourbés comme sur les coupes. */
+.gc-navire::before, .gc-navire::after {
+  content: ''; position: absolute; top: -46px; width: 56px; height: 116px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 116'%3E%3Cpath d='M56 46v62C34 104 14 84 12 52 11 32 17 16 31 9c9-4 18 0 18 8 0 6-6 9-11 6' fill='%235B3724'/%3E%3Cpath d='M38 23c-2-5-9-6-13 2-5 10-4 22 1 32' fill='none' stroke='%23D9743A' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+.gc-navire::before { right: calc(100% - 2px); }
+.gc-navire::after { left: calc(100% - 2px); transform: scaleX(-1); }
+
+.gc-banc {
+  position: relative; display: grid; justify-items: center; align-content: start;
+  padding: 16px 2px 8px; min-width: 0;
+}
+/* La lisse : un trait par siège, qui déborde jusqu'au bord de la coque et
+   suit les retours à la ligne. */
+.gc-banc::before {
+  content: ''; position: absolute; inset: 0 -10px auto; height: 8px;
+  background: linear-gradient(180deg, var(--gc-argile-vif), var(--gc-argile-cuit));
+}
+.gc-banc-bouclier {
+  position: relative; display: block; transform-origin: 50% -12px;
+  animation: gc-accroche .8s calc(var(--i) * 55ms) both;
+}
+.gc-banc-bouclier .gc-blason { filter: drop-shadow(0 5px 6px rgba(10, 5, 2, .6)); }
+/* La lanière. */
+.gc-banc-bouclier::before {
+  content: ''; position: absolute; left: 50%; top: -12px; width: 4px; height: 16px; margin-left: -2px;
+  background: #1E120C;
+}
+/* Il tombe, se prend dans sa lanière, et balance jusqu'à l'arrêt. */
+@keyframes gc-accroche {
+  0%   { transform: translateY(-46px) rotate(-9deg); opacity: 0; animation-timing-function: ease-in; }
+  32%  { transform: translateY(0) rotate(10deg); opacity: 1; animation-timing-function: ease-in-out; }
+  54%  { transform: rotate(-7deg); animation-timing-function: ease-in-out; }
+  74%  { transform: rotate(4deg); animation-timing-function: ease-in-out; }
+  88%  { transform: rotate(-2deg); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+.gc-banc-vide {
+  display: block; width: 58px; height: 58px; border-radius: 50%;
+  border: 2px dashed rgba(245, 232, 204, .4); background: rgba(0, 0, 0, .22);
+}
+.gc-banc.is-libre .gc-banc-bouclier { animation: none; }
+.gc-banc-nom {
+  max-width: 100%; margin-top: 7px; font-size: 16px; font-weight: 700; line-height: 1.15;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.gc-banc-epithete { font-size: 13px; color: #DCBF97; line-height: 1.15; }
+.gc-banc.is-libre .gc-banc-nom { color: #CDB08A; font-weight: 500; font-style: italic; }
+.gc-banc.is-moi .gc-banc-nom { color: var(--gc-gold); font-weight: 800; }
+.gc-banc.is-moi .gc-blason { box-shadow: 0 0 0 3px var(--gc-gold); }
+.gc-splash .gc-salon-attente { max-width: 30em; margin-top: 6px; }
+
+@media (max-width: 1240px) { .gc-navire { --cols: min(var(--sieges), 6); } }
+@media (max-width: 680px) {
+  .gc-navire { --cols: 4; margin-inline: 0; grid-template-columns: repeat(4, minmax(0, 86px)); border-radius: 0 0 34px 34px; }
+  .gc-navire::before, .gc-navire::after { display: none; }
+  .gc-banc-nom { font-size: 15px; }
+  .gc-salon-moi .gc-blason { width: 72px; height: 72px; }
+}
+/* Couché, c'est la hauteur qui manque : douze de front, sans l'épithète. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .gc-splash { padding-block: 12px; }
+  .gc-accueil { gap: 20px; }
+  .gc-salon { gap: 8px; }
+  .gc-salon h1 { font-size: 30px; }
+  .gc-salon-moi .gc-blason { width: 58px; height: 58px; }
+  .gc-navire { --cols: 6; margin-top: 4px; padding-bottom: 6px; }
+  .gc-navire::before, .gc-navire::after { display: none; }
+  .gc-banc { padding: 11px 2px 4px; }
+  .gc-banc-bouclier .gc-blason, .gc-banc-vide { width: 42px; height: 42px; }
+  .gc-banc-epithete { display: none; }
+  .gc-banc-nom { margin-top: 3px; font-size: 14px; }
+}
+
+/* ── fenêtres ──────────────────────────────────────────────────────────── */
+.gc-modal-backdrop {
+  position: fixed; inset: 0; z-index: 50;
+  display: grid; place-items: center; padding: 14px;
+  /* La mer reste devinable : on n'a pas quitté la table. */
+  background: radial-gradient(ellipse at center, rgba(7, 17, 26, .72), rgba(7, 17, 26, .42));
+  animation: gc-voile .18s ease-out both;
+}
+@keyframes gc-voile { from { opacity: 0; } }
+.gc-modal {
+  display: flex; flex-direction: column;
+  width: min(440px, 100%); max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px);
+  padding: 20px 20px 18px;
+  background: var(--gc-panneau-fond); border-radius: var(--gc-rayon);
+  box-shadow: var(--gc-panneau-filet), var(--gc-shadow-lg);
+  animation: gc-modale .26s var(--gc-glisse) both;
+}
+.gc-modal:focus { outline: none; }
+@keyframes gc-modale { from { transform: translateY(16px) scale(.97); opacity: 0; } }
+.gc-modal-wide { width: min(640px, 100%); }
+.gc-modal-head { display: flex; align-items: center; gap: 12px; flex: none; }
+.gc-modal-title {
+  flex: 1; display: flex; align-items: center; gap: 12px;
+  font-family: var(--gc-font-display); font-weight: 400; font-size: 27px; line-height: 1.1;
+}
+.gc-modal-count { font-size: 15px; color: var(--gc-ink-soft); }
+.gc-modal-close {
+  display: grid; place-items: center; width: 40px; height: 40px; margin: -8px -8px -8px 0;
+  cursor: pointer; background: none; border: none; border-radius: 50%; color: var(--gc-ink-soft);
+}
+.gc-modal-close:hover { background: rgba(255, 236, 204, .1); color: var(--gc-ink); }
+.gc-modal-hint { flex: none; margin-top: 5px; font-size: 16px; color: var(--gc-ink-soft); }
+/* Le contenu défile, jamais les boutons. La marge négative laisse de l'air
+   aux halos et aux cartes soulevées, que le défilement rognerait. */
+.gc-modal-body { min-height: 0; overflow: auto; margin: 6px -20px 0; padding: 10px 20px 8px; }
+.gc-modal-actions { flex: none; display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 12px; }
+
+/* ── jetons de ressource ───────────────────────────────────────────────── */
+.gc-jetons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+.gc-jeton {
+  position: relative; min-width: 0; min-height: 40px; padding: 5px 2px 4px;
+  display: grid; justify-items: center; align-content: center; gap: 1px;
+  color: #2A1B13; cursor: pointer;
+  background: linear-gradient(180deg, #FBF2DD, var(--gc-engobe) 50%, var(--gc-engobe-ombre));
+  border: none; border-radius: var(--gc-rayon-s);
+  box-shadow: 0 2px 0 #9E8459, 0 3px 6px rgba(5, 8, 12, .4);
+  transition: transform .14s var(--gc-pose), box-shadow .14s;
+  -webkit-tap-highlight-color: transparent;
+}
+.gc-jeton:hover:not(:disabled) { transform: translateY(-2px); }
+.gc-jeton:active:not(:disabled) { transform: translateY(1px); }
+.gc-jeton.is-choisi {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 3px var(--gc-gold), 0 5px 10px rgba(5, 8, 12, .5);
+}
+.gc-jeton:disabled { cursor: default; }
+.gc-jeton-nombre {
+  position: absolute; top: -4px; right: -3px; min-width: 18px; height: 18px; padding: 0 4px;
+  display: grid; place-items: center; border-radius: 9px;
+  font-size: 13px; font-weight: 800; line-height: 1;
+  color: var(--gc-engobe); background: #2A1B13;
+}
+/* Rien en main : le jeton se retire d'un ton, son compte aussi. */
+.gc-jeton.is-vide { background: #BFA984; box-shadow: 0 2px 0 #7D6746; }
+.gc-jeton.is-vide.is-choisi { box-shadow: 0 0 0 3px var(--gc-gold); }
+.gc-jeton.is-vide > .gc-icon { opacity: .6; }
+.gc-jeton.is-vide .gc-jeton-nombre { display: none; }
+.gc-jeton-nom { font-size: 14px; font-weight: 700; }
+
+.gc-lot { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+/* Les dessins sont teints pour un fond clair : le lot porte donc le sien. */
+.gc-lot-item {
+  display: inline-flex; align-items: center; gap: 2px; padding: 1px 5px 1px 6px;
+  font-size: 14px; font-weight: 800; line-height: 1.25; font-style: normal;
+  color: #2A1B13; background: var(--gc-engobe); border-radius: 4px;
+}
+.gc-lot-vide { font-size: 14px; color: var(--gc-ink-soft); font-style: italic; }
+.gc-fleche { flex: none; vertical-align: middle; }
+
+/* ── commerce ──────────────────────────────────────────────────────────── */
+.gc-trade {
+  min-height: 0; overflow-y: auto; padding: 12px 12px 14px;
+  display: flex; flex-direction: column; gap: 11px;
+}
+.gc-trade > * { flex: none; }
+.gc-trade-sub {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  margin-bottom: 6px; font-size: 15px; font-weight: 700;
+}
+.gc-trade-sub > span { font-size: 13px; font-weight: 500; color: var(--gc-ink-soft); }
+.gc-trade-idle, .gc-journal-idle, .gc-devcards-idle {
+  font-size: 14px; line-height: 1.35; color: var(--gc-ink-soft); font-style: italic;
+}
+
+/*
+ * Le cours du marché : six prix, sur une seule ligne.
+ *
+ * Ils sont posés en grille plutôt qu'en flux : un chiffre qui passe de 4 à 5
+ * ne doit pas décaler ses voisins, sinon la bande entière bouge à chaque
+ * échange et on la lit comme un tableau de départs plutôt que comme un prix.
+ */
+.gc-cours-taux {
+  display: inline-flex; align-items: center; gap: 2px;
+  font-size: 13px; font-weight: 800; line-height: 1.15;
+  animation: gc-battement .5s ease-out;
+}
+@keyframes gc-battement { 35% { transform: scale(1.35); } }
+/* Le trait dit « tu as un port ici » sans coûter une ligne de texte. */
+.gc-cours-taux.is-remise { color: #3E5F17; box-shadow: 0 2px 0 #5E8A28; }
+/*
+ * La flèche montante est une mauvaise nouvelle pour qui détient la ressource :
+ * elle prend le rouge des alertes. L'infobulle dit la même chose en toutes
+ * lettres — la couleur ne porte jamais l'information seule.
+ */
+.gc-cours-arrow { display: inline-flex; }
+.gc-cours-arrow.is-up { color: #B02E16; }
+.gc-cours-arrow.is-down { color: #3E6B17; }
+
+/* ── ce qui manque pour bâtir ────────────────────────────────────────────
+   Une ligne par construction : le nom, ce qui manque, le prix plancher. */
+.gc-manque {
+  display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; align-items: center; gap: 6px;
+  width: calc(100% + 12px); margin-inline: -6px; padding: 3px 6px; min-height: 28px;
+  font-size: 14px; text-align: left; color: var(--gc-ink);
+  background: none; border: none; border-radius: 5px;
+}
+.gc-manque + .gc-manque { margin-top: 1px; }
+button.gc-manque { cursor: pointer; }
+button.gc-manque:hover { background: rgba(255, 236, 204, .1); }
+.gc-manque-nom { font-weight: 700; }
+.gc-manque .gc-lot { gap: 3px; }
+.gc-manque .gc-lot-item { font-size: 13px; padding: 0 3px 0 4px; }
+.gc-manque .gc-lot-item .gc-icon { width: 15px; height: 15px; }
+.gc-manque-voie {
+  display: inline-flex; align-items: center; gap: 2px;
+  font-size: 13px; font-weight: 700; color: var(--gc-ink-soft);
+}
+.gc-manque-voie .gc-icon { filter: brightness(1.7); }
+.gc-manque-voie small { font-size: 12px; font-weight: 500; }
+/* Rien à la banque : c'est la table qu'il faut solliciter, et ça se dit. */
+.gc-manque-voie.is-table { color: var(--gc-argile-vif); }
+.gc-manque-pret { font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--gc-pret); margin-bottom: 3px; }
+
+/* ── à qui ───────────────────────────────────────────────────────────────  */
+.gc-destinataires { display: flex; flex-wrap: wrap; align-items: center; }
+.gc-destinataires-a { font-size: 15px; font-weight: 700; margin-right: 6px; }
+.gc-destinataire {
+  display: grid; place-items: center; height: 28px; min-width: 28px; padding: 2px;
+  cursor: pointer; background: none; border: none; border-radius: 14px;
+  transition: transform .14s var(--gc-pose);
+}
+.gc-destinataire:hover { transform: translateY(-2px); }
+.gc-destinataire.is-choisi { box-shadow: 0 0 0 2px var(--gc-gold); }
+.gc-destinataire.is-tous {
+  padding: 0 9px; margin-right: 3px; font-size: 14px; font-weight: 800; background: rgba(255, 236, 204, .1);
+}
+/* Un destinataire nommé : les autres s'effacent, pour qu'on voie qui reste. */
+.gc-destinataires:has(.is-choisi:not(.is-tous)) .gc-destinataire:not(.is-choisi) { opacity: .5; }
+
+.gc-trade-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gc-trade .gc-action { padding-inline: 6px; font-size: 15px; }
+.gc-trade-buttons .gc-action { padding-block: 6px; }
+.gc-trade .gc-action > small {
+  display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 3px; opacity: 1;
+}
+.gc-trade .gc-action:disabled .gc-lot-item { background: #A08A69; }
+
+/* Les ports à contrat, sous les deux boutons ordinaires : ils appartiennent
+   au commerce mais ne se règlent pas au cours, d'où le filet qui les sépare. */
+.gc-trade-ports { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--gc-line); }
+.gc-trade-ports .gc-trade-sub { margin-bottom: 0; }
+
+/* ── offres ────────────────────────────────────────────────────────────── */
+.gc-recues, .gc-trade-list { display: grid; gap: 6px; }
+.gc-recues .gc-trade-sub, .gc-trade-list .gc-trade-sub { margin-bottom: 0; }
+.gc-offer {
+  display: flex; align-items: center; gap: 6px; padding: 5px 6px; min-height: 40px;
+  background: var(--gc-vernis-haut); border-radius: var(--gc-rayon-s);
+  animation: gc-arrive .35s var(--gc-glisse) both;
+}
+.gc-recues .gc-offer { animation: gc-arrive .35s var(--gc-glisse) both, gc-halo 1.6s ease-out; }
+@keyframes gc-arrive { from { transform: translateX(26px); opacity: 0; } }
+@keyframes gc-halo {
+  from { box-shadow: 0 0 0 2px var(--gc-gold), 0 0 22px rgba(227, 176, 75, .7); }
+  to   { box-shadow: 0 0 0 2px rgba(227, 176, 75, 0), 0 0 22px rgba(227, 176, 75, 0); }
+}
+.gc-offer-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 700; line-height: 1.15; }
+.gc-offer-who em { display: block; font-size: 13px; font-weight: 500; color: var(--gc-gold); }
+.gc-offer-terms { display: flex; align-items: center; gap: 3px; }
+.gc-offer-terms .gc-lot-item { padding: 1px 3px 1px 4px; }
+.gc-offer .gc-action { flex: none; padding-inline: 7px; }
+/* Une offre devenue inabordable le dit, au lieu de disparaître. */
+.gc-offer.is-stale .gc-offer-terms, .gc-offer.is-stale .gc-blason { opacity: .55; }
+
+/*
+ * Le pied du panneau : conclure, et répondre.
+ *
+ * Les offres arrivent pendant une fenêtre de trente secondes et se répondent
+ * vite. Collées au bas du panneau, elles ne sont jamais sous le bord et ne
+ * déplacent jamais le formulaire qu'on est en train de remplir.
+ */
+.gc-trade-pied {
+  position: sticky; bottom: -14px; z-index: 2; margin: 0 -12px -14px; padding: 2px 12px 14px;
+  display: grid; gap: 10px; background: #1D1410;
+}
+.gc-trade-pied:empty, .gc-trade-pied:has(> .gc-recues.is-vide:only-child) { display: none; }
+.gc-recues { max-height: 190px; overflow-y: auto; margin: 0 -12px -14px; padding: 9px 12px 12px; border-top: 2px solid var(--gc-argile); }
+.gc-recues.is-vide { display: none; }
+/* Sous neuf cents pixels, chaque ligne compte : les boucliers disent déjà
+   que ce sont des offres, et le panneau se reconnaît à ses prix. */
+@media (max-height: 900px) {
+  .gc-trade-head { display: none; }
+  .gc-trade-pied .gc-recues .gc-trade-sub { display: none; }
+  .gc-trade { gap: 7px; padding-top: 9px; }
+  .gc-trade .gc-trade-sub { margin-bottom: 4px; }
+  .gc-trade .gc-jeton { min-height: 36px; }
+  .gc-trade-pied { gap: 8px; }
+  .gc-recues { padding-top: 7px; gap: 5px; }
+}
+
+/* ── commerce au téléphone ───────────────────────────────────────────────
+   Le tiroir défile pour tout le monde ; le panneau ne garde donc ni hauteur
+   ni titre à lui. Les offres passent en tête, à place réservée, et les deux
+   boutons se collent au bas pour que l'échange se conclue sans défiler. */
+.gc-compact .gc-sheet .gc-trade { max-height: none; overflow: visible; padding: 0; border: none; gap: 10px; }
+.gc-compact .gc-sheet .gc-trade-head, .gc-compact .gc-sheet .gc-journal-head { display: none; }
+.gc-compact .gc-trade-pied { display: contents; }
+.gc-compact .gc-recues {
+  order: -1; margin: 0; padding: 0 0 9px; min-height: 62px; max-height: 172px;
+  border-top: none; border-bottom: 1px solid var(--gc-line);
+}
+.gc-compact .gc-recues.is-vide { display: grid; align-content: center; }
+.gc-compact .gc-trade .gc-jeton { min-height: 44px; }
+.gc-compact .gc-destinataire { height: 40px; min-width: 40px; border-radius: 20px; }
+.gc-compact .gc-destinataire .gc-blason { width: 34px; height: 34px; }
+.gc-compact .gc-sheet .gc-trade-buttons {
+  position: sticky; bottom: -9px; z-index: 2; margin: 0 -10px; padding: 10px 10px 12px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  background: linear-gradient(180deg, rgba(29, 20, 16, 0), #1D1410 16%);
+}
+.gc-compact .gc-manque { min-height: 34px; }
+
+/* ── le marché ─────────────────────────────────────────────────────────── */
+.gc-market-list { list-style: none; display: grid; gap: 7px; }
+.gc-market-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto 104px; align-items: center; gap: 12px;
+  padding: 8px 10px; background: var(--gc-vernis-haut); border-radius: var(--gc-rayon-s);
+}
+.gc-market-row.is-mine { box-shadow: inset 3px 0 0 var(--gc-gold); }
+.gc-market-who { font-size: 16px; font-weight: 700; line-height: 1.15; }
+.gc-market-who small { display: block; font-size: 14px; font-weight: 500; color: var(--gc-ink-soft); }
+.gc-market-terms { display: flex; align-items: center; gap: 7px; }
+.gc-market-terms .gc-lot-item { font-size: 16px; }
+.gc-market-action { justify-self: end; }
+.gc-market-empty { padding: 18px 0; text-align: center; color: var(--gc-ink-soft); }
+@media (max-width: 560px) {
+  .gc-market-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; }
+  .gc-market-terms { grid-column: 2; grid-row: 2; }
+  .gc-market-action { grid-column: 3; grid-row: 1 / 3; }
+}
+
+/* ── le sept ─────────────────────────────────────────────────────────────
+   Le voleur entre par la gauche pendant que la fenêtre s'ouvre : il ne
+   retarde rien, les cartes sont déjà cliquables derrière lui. */
+.gc-modal-sept { border-top: 4px solid #C4472B; }
+.gc-voleur { flex: none; margin: -38px 0 -6px -4px; width: 84px; height: 84px; animation: gc-voleur .5s var(--gc-glisse) both; }
+@keyframes gc-voleur { from { transform: translateX(-70px) rotate(-8deg); opacity: 0; } }
+.gc-rendre { display: flex; flex-wrap: wrap; gap: 10px 14px; justify-content: center; padding-top: 10px; }
+.gc-rendre-pile { display: flex; flex-wrap: wrap; gap: 5px; }
+.gc-rendre-carte {
+  display: grid; place-items: center; width: 44px; height: 58px; cursor: pointer;
+  background: linear-gradient(180deg, #FBF2DD, var(--gc-engobe) 55%, var(--gc-engobe-ombre));
+  border: none; border-radius: 5px; box-shadow: 0 2px 5px rgba(5, 8, 12, .5);
+  transition: transform .18s var(--gc-pose), box-shadow .18s;
+}
+.gc-rendre-carte:hover { transform: translateY(-3px); }
+/* À rendre : la carte monte, comme tendue au voleur. La croix le redit à qui
+   ne verrait pas la couleur. */
+.gc-rendre-carte.is-rendue {
+  position: relative; transform: translateY(-9px) rotate(-3deg);
+  box-shadow: 0 0 0 3px #E2573A, 0 8px 14px rgba(5, 8, 12, .55);
+}
+.gc-rendre-carte.is-rendue::after {
+  content: ''; position: absolute; right: -6px; top: -7px; width: 18px; height: 18px; border-radius: 50%;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5.5 5.5l7 7M12.5 5.5l-7 7' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"),
+    #B5371C;
+}
+.gc-modal-sept .gc-modal-actions { justify-content: stretch; }
+.gc-modal-sept .gc-modal-actions > .gc-action { flex: 1 0 100%; min-height: 48px; font-size: 18px; }
+.gc-waiting { flex: 1; text-align: center; font-size: 15px; color: var(--gc-ink-soft); }
+
+/* ── choix de la victime du voleur ─────────────────────────────────────── */
+.gc-victims { display: grid; gap: 8px; }
+.gc-victime {
+  display: flex; align-items: center; gap: 12px; padding: 9px 12px; text-align: left; cursor: pointer;
+  background: var(--gc-vernis-haut); border: none; border-radius: var(--gc-rayon-s);
+  box-shadow: inset 0 0 0 1px rgba(203, 176, 138, .2); transition: transform .14s var(--gc-pose), box-shadow .14s;
+}
+.gc-victime:hover { transform: translateX(4px); box-shadow: inset 0 0 0 2px var(--gc-argile); }
+.gc-victime-corps { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 4px; }
+.gc-victime strong { font-size: 18px; line-height: 1; }
+.gc-victime-compte { white-space: nowrap; color: var(--gc-ink-soft); }
+
+/* ── choix de ressources — Invention et Monopole ───────────────────────── */
+.gc-jetons-grands { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px; }
+.gc-jetons-grands .gc-jeton { min-height: 84px; gap: 5px; }
+.gc-jetons-grands .gc-jeton > .gc-icon { width: 36px; height: 36px; }
+.gc-pioche { display: flex; justify-content: center; gap: 12px; margin-bottom: 16px; }
+.gc-pioche-vide, .gc-pioche-carte { display: grid; place-items: center; width: 56px; height: 74px; border-radius: 6px; }
+.gc-pioche-vide { border: 2px dashed var(--gc-line); }
+.gc-pioche-carte {
+  cursor: pointer; border: none; background: linear-gradient(180deg, #FBF2DD, var(--gc-engobe-ombre));
+  box-shadow: 0 4px 10px rgba(5, 8, 12, .5); animation: gc-pioche .3s var(--gc-pose);
+}
+@keyframes gc-pioche { from { transform: translateY(26px) scale(.7); opacity: 0; } }
+
+/* ── cartes développement ────────────────────────────────────────────────
+   Une main tenue en éventail. Les cartes se partagent la largeur et se
+   recouvrent quand elle manque ; la dernière garde toujours sa place. */
+.gc-modal-main { width: min(920px, 100%); }
+.gc-devcards {
+  --l: 158px;
+  display: flex; justify-content: center; padding: 26px 26px 36px;
+}
+.gc-card-button {
+  --ecart: calc(var(--i) - (var(--n) - 1) / 2);
+  flex: 0 1 calc(var(--l) + 8px); min-width: 34px; display: flex;
+  background: none; border: none; text-align: left; cursor: pointer;
+  /* L'angle se resserre avec le nombre : à dix, l'éventail ne fait pas la roue. */
+  transform: rotate(calc(var(--ecart) * 18deg / var(--n))) translateY(calc(var(--ecart) * var(--ecart) * 12px / var(--n)));
+  transform-origin: 50% 140%;
+  transition: transform .2s var(--gc-pose);
+  animation: gc-distribue .4s calc(var(--i) * 50ms) var(--gc-glisse) backwards;
+}
+@keyframes gc-distribue { from { transform: translateY(90px) rotate(14deg); opacity: 0; } }
+.gc-card-button:last-child { flex-shrink: 0; }
+.gc-card-button:hover, .gc-card-button:focus-visible { transform: translateY(-10px) scale(1.04); z-index: 2; }
+.gc-card-button:focus-visible { outline: none; }
+.gc-card-button:focus-visible .gc-card-frame { box-shadow: 0 0 0 3px var(--gc-gold), var(--gc-shadow-lg); }
+.gc-card-button:disabled { cursor: default; }
+.gc-card-button:disabled .gc-card:not(.is-facedown) .gc-card-art { filter: grayscale(.6) brightness(.75); }
+
+.gc-card { flex: none; width: var(--l); }
+.gc-card-frame {
+  position: relative; aspect-ratio: 5 / 7.4; overflow: hidden;
+  display: flex; flex-direction: column;
+  color: var(--gc-gold); background: var(--gc-vernis);
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 4px var(--gc-engobe), 0 0 0 1px rgba(10, 6, 4, .8), 0 8px 18px rgba(5, 8, 12, .5);
+}
+/* L'illustration s'arrête au passe-partout clair, comme sur une vraie carte. */
+.gc-card-art { position: absolute; inset: 4px 4px 34%; border-radius: 5px 5px 0 0; background-size: cover; background-position: 50% 30%; }
+.gc-card-plate {
+  position: relative; margin: auto 4px 4px; padding: 9px 9px 10px; min-height: 42%;
+  display: grid; align-content: start; gap: 3px;
+  background: linear-gradient(180deg, #2E211B, #1D1410); border-radius: 0 0 5px 5px;
+  border-top: 2px solid var(--gc-argile);
+}
+.gc-card-title { font-family: var(--gc-font-display); font-size: 17px; line-height: 1.05; color: var(--gc-engobe); }
+.gc-card-effect { font-size: 13px; line-height: 1.2; color: #DCC49C; }
+
+/* Armée : la carte attend un clic sur le plateau. */
+.gc-card.is-armed .gc-card-frame {
+  box-shadow: inset 0 0 0 4px var(--gc-gold), 0 0 0 3px rgba(227, 176, 75, .45), 0 0 26px rgba(227, 176, 75, .5);
+}
+/* Face cachée : achetée ce tour, jouable au prochain. L'image du dos a une
+   marge blanche, qu'on laisse hors du cadre. */
+.gc-card.is-facedown .gc-card-frame { background: #A5351B url('/assets/cards/card_back_dev.jpg') center / 114% auto; }
+.gc-card.is-facedown .gc-card-plate { min-height: 0; }
+
+/* Dans un tiroir, les cartes défilent à plat : l'éventail y serait rogné. */
+.gc-compact .gc-sheet .gc-devcards {
+  --l: 140px; justify-content: flex-start; gap: 9px; overflow-x: auto; padding: 4px 2px 10px;
+}
+.gc-compact .gc-sheet .gc-card-button { flex: none; transform: none; }
+.gc-compact .gc-sheet .gc-card-plate { padding: 7px 7px 8px; }
+@media (max-width: 560px) {
+  .gc-devcards { --l: 134px; padding-inline: 14px; }
+}
+
+/* ── objectif secret ───────────────────────────────────────────────────── */
+.gc-modal-objectif { text-align: center; }
+.gc-modal-objectif .gc-modal-title { justify-content: center; }
+.gc-objectives { display: flex; justify-content: center; gap: clamp(12px, 4vw, 30px); perspective: 1400px; padding: 8px 0 10px; }
+.gc-objective {
+  --l: min(250px, 50vw - 38px, 39dvh);
+  flex: none; width: var(--l); height: calc(var(--l) * 1.46); cursor: pointer;
+  background: none; border: none; transform-style: preserve-3d;
+  transition: transform .22s var(--gc-pose);
+}
+.gc-objective:hover, .gc-objective:focus-visible { transform: translateY(-10px) scale(1.03); }
+.gc-objective:active { transform: translateY(-3px); }
+.gc-objective:focus-visible { outline: none; }
+.gc-objective-corps {
+  display: block; position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
+  animation: gc-retourne .8s calc(.25s + var(--i) * .18s) cubic-bezier(.4, .1, .2, 1) both;
+}
+@keyframes gc-retourne {
+  from { transform: rotateY(180deg); }
+  50%  { transform: rotateY(90deg) scale(1.08); }
+  to   { transform: rotateY(0); }
+}
+.gc-objective-dos, .gc-objective-face {
+  position: absolute; inset: 0; border-radius: 12px; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  box-shadow: inset 0 0 0 5px var(--gc-engobe), 0 0 0 1px rgba(10, 6, 4, .8), 0 14px 30px rgba(5, 8, 12, .55);
+}
+.gc-objective-dos { transform: rotateY(180deg); background: #1F4E86 url('/assets/cards/card_back_objective.jpg') 50% 50% / 132% auto; }
+.gc-objective-face { background: #3A5C72 50% 0 / cover no-repeat; display: flex; }
+.gc-objective:hover .gc-objective-face, .gc-objective:focus-visible .gc-objective-face {
+  box-shadow: inset 0 0 0 5px var(--gc-gold), 0 20px 40px rgba(5, 8, 12, .6);
+}
+.gc-objective-plaque {
+  margin: auto 5px 5px; width: 100%; min-height: 33%; padding: 11px 10px 13px;
+  display: grid; align-content: center; gap: 4px;
+  background: linear-gradient(180deg, #2E211B, #1D1410); border-top: 3px solid var(--gc-argile); border-radius: 0 0 7px 7px;
+}
+.gc-objective-title { font-family: var(--gc-font-display); font-size: clamp(18px, 2.4vw, 23px); line-height: 1.05; color: var(--gc-engobe); }
+.gc-objective-desc { font-size: clamp(15px, 1.8vw, 17px); line-height: 1.2; color: #E4CFA8; }
+
+/* ── journal ─────────────────────────────────────────────────────────────
+   À douze joueurs, on n'agit qu'un cycle sur douze : sans lui, on ne sait
+   pas ce qui s'est passé pendant l'attente. */
+.gc-journal { min-height: 0; overflow-y: auto; padding: 12px; }
+.gc-journal-head { margin-bottom: 8px; }
+.gc-journal-list { list-style: none; display: grid; gap: 2px; }
+.gc-journal-entry {
+  display: flex; align-items: flex-start; gap: 7px; padding: 3px 5px; margin-inline: -5px;
+  font-size: 15px; line-height: 1.3; border-radius: 5px;
+  animation: gc-ligne .32s var(--gc-glisse) both;
+}
+@keyframes gc-ligne { from { transform: translateY(-12px); opacity: 0; } }
+.gc-journal-entry.is-fort { background: rgba(227, 176, 75, .16); color: #FBE3AE; }
+.gc-journal-entry.is-sept { background: rgba(226, 87, 58, .18); color: #FFCDBE; }
+/* Un cycle qui s'achève : un trait et un mot, pas une nouvelle de plus. */
+.gc-journal-entry.is-cycle { align-items: center; padding-block: 5px; font-size: 13px; color: var(--gc-ink-soft); }
+.gc-journal-entry.is-cycle::before, .gc-journal-entry.is-cycle::after { content: ''; flex: 1; height: 1px; background: var(--gc-line); }
+.gc-compact .gc-sheet .gc-journal { max-height: none; overflow: visible; padding: 0; border: none; }
+
+/* ── fin de partie ───────────────────────────────────────────────────────
+   Les navires rentrent au port, au couchant. */
+.gc-modal-backdrop.is-endgame {
+  overflow-y: auto; padding: 24px 18px;
+  background:
+    radial-gradient(ellipse at 30% 40%, rgba(24, 15, 12, .45), rgba(16, 10, 9, .86)),
+    url('/assets/backgrounds/bg_endgame.jpg') center / cover no-repeat;
+  animation-duration: .6s;
+}
+.gc-fin {
+  position: relative; z-index: 1; width: min(1080px, 100%);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 44px; align-items: center;
+}
+.gc-fin-sacre { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.gc-fin-sacre > * { animation: gc-modale .5s var(--sacre) var(--gc-glisse) both; }
+.gc-fin-sacre h2 { font-family: var(--gc-font-display); font-weight: 400; font-size: clamp(34px, 4.2vw, 54px); line-height: 1.05; }
+.gc-fin-score { font-size: 24px; font-weight: 800; color: var(--gc-gold); }
+.gc-fin-sacre .gc-action { margin-top: 10px; }
+.gc-fin-suite { font-size: 15px; color: #E0CBA6; }
+.gc-fin-couronne { position: relative; width: 250px; height: 250px; display: grid; place-items: center; }
+.gc-fin-couronne > .gc-blason { filter: drop-shadow(0 10px 24px rgba(0, 0, 0, .6)); animation: gc-sacre .7s var(--sacre) var(--gc-pose) both; }
+.gc-fin-sacre > .gc-fin-couronne { animation: none; }
+@keyframes gc-sacre { from { transform: scale(.3) rotate(-25deg); opacity: 0; } }
+.gc-couronne { position: absolute; inset: 0; overflow: visible; }
+.gc-couronne-tige {
+  fill: none; stroke: #8E6A22; stroke-width: 3; stroke-linecap: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1; animation: gc-pousse 1s calc(var(--sacre) + .25s) ease-out forwards;
+}
+@keyframes gc-pousse { to { stroke-dashoffset: 0; } }
+.gc-couronne-feuille { fill: #D9A741; stroke: #7A5614; stroke-width: .8; animation: gc-eclot .4s calc(var(--sacre) + .3s + var(--i) * .1s) var(--gc-pose) both; }
+.gc-couronne-feuille path + path { fill: #F0CC74; }
+@keyframes gc-eclot { from { transform: scale(0); } }
+.gc-couronne-noeud { fill: none; stroke: #C4472B; stroke-width: 5; stroke-linecap: round; animation: gc-voile .4s calc(var(--sacre) + .25s) both; }
+
+.gc-standings { list-style: none; display: grid; gap: 5px; }
+.gc-standing {
+  display: grid; grid-template-columns: 24px auto minmax(70px, .7fr) minmax(0, 1.5fr) 40px; align-items: center; gap: 10px;
+  padding: 5px 12px 5px 10px; min-height: 46px;
+  background: rgba(33, 23, 19, .88); border-radius: 8px;
+  animation: gc-classe .42s var(--d) var(--gc-glisse) both;
+}
+@keyframes gc-classe { from { transform: translateX(46px); opacity: 0; } }
+.gc-standing.is-me { box-shadow: inset 0 0 0 2px rgba(245, 232, 204, .5); }
+.gc-standing.is-winner { background: linear-gradient(90deg, #8A5B17, #5B3A14); box-shadow: inset 0 0 0 2px var(--gc-gold); }
+.gc-rank { text-align: right; font-weight: 700; color: var(--gc-ink-soft); }
+.is-winner .gc-rank { color: var(--gc-engobe); }
+.gc-standing-name { font-size: 17px; font-weight: 800; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; }
+/* L'objectif se retourne juste après l'arrivée de sa ligne. */
+.gc-standing-obj {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; line-height: 1.15;
+  animation: gc-devoile .45s calc(var(--d) + .3s) ease-out both;
+}
+@keyframes gc-devoile { from { transform: rotateX(90deg); opacity: 0; } }
+.gc-standing-obj strong { display: block; font-size: 15px; font-weight: 700; }
+.gc-standing-obj small { display: block; font-size: 13.5px; color: #D6BE98; }
+.gc-standing-obj b { flex: none; font-size: 14px; font-weight: 500; color: #D6BE98; }
+.gc-standing-obj.is-fait b { font-weight: 800; color: #C6E07F; }
+.gc-standing-points { text-align: right; font-size: 24px; font-weight: 800; }
+.gc-fin.is-vu, .gc-fin.is-vu * { animation-delay: 0s !important; animation-duration: .01ms !important; }
+
+.gc-fin-retour { position: fixed; z-index: 50; left: 50%; top: 84px; translate: -50% 0; }
+
+.gc-feuilles { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.gc-feuille { position: absolute; top: -24px; color: #93A653; opacity: 0; animation: gc-feuille linear both; }
+.gc-feuille.is-or { color: var(--gc-gold); }
+@keyframes gc-feuille {
+  0%   { transform: none; opacity: 1; }
+  30%  { transform: translate(var(--derive), 32vh) rotate(calc(var(--tours) * .3)); }
+  60%  { transform: translate(calc(var(--derive) * -.4), 64vh) rotate(calc(var(--tours) * .6)); }
+  92%  { opacity: 1; }
+  100% { transform: translate(calc(var(--derive) * .6), 106vh) rotate(var(--tours)); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .gc-feuilles { display: none; } }
+
+@media (max-width: 860px) {
+  .gc-fin { gap: 20px; }
+  .gc-fin-couronne { width: 190px; height: 190px; }
+  .gc-fin-couronne > .gc-blason { width: 98px; height: 98px; }
+  .gc-standing-obj small { display: none; }
+}
+/* Couché : la liste défile, le vainqueur reste à côté d'elle. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .gc-modal-backdrop.is-endgame { place-items: start center; padding-block: 12px; }
+  .gc-fin { align-items: start; }
+  .gc-fin-sacre { position: sticky; top: 0; gap: 4px; }
+  .gc-fin-couronne { width: 150px; height: 150px; }
+  .gc-fin-couronne > .gc-blason { width: 76px; height: 76px; }
+  .gc-fin-sacre h2 { font-size: 32px; }
+  .gc-fin-sacre .gc-action { margin-top: 4px; }
+}
+@media (max-width: 680px) {
+  .gc-modal-backdrop.is-endgame { place-items: start center; }
+  .gc-fin { grid-template-columns: minmax(0, 1fr); }
+  .gc-standing { grid-template-columns: 18px auto minmax(0, 1fr) auto 32px; gap: 8px; padding-inline: 8px; }
+  .gc-standing .gc-blason { width: 30px; height: 30px; }
+  .gc-standing-obj { flex-direction: column; align-items: flex-end; gap: 1px; text-align: right; }
+}
+@media (max-width: 480px) {
+  .gc-modal { padding: 17px 15px 15px; }
+  .gc-modal-body { margin-inline: -15px; padding-inline: 15px; }
+  .gc-modal-title { font-size: 24px; }
+  .gc-modal-actions > .gc-action { flex: 1; min-height: 46px; }
+}
